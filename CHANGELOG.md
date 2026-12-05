@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-05 — Zatwierdzenie i doprecyzowanie planu agenta z narzędziami (`docs/AGENT-PLAN.md`)
+
+- **`docs/AGENT-PLAN.md`:** wpisano zatwierdzone decyzje właściciela (Telegram `long-polling` po HTTPS bez otwierania portów, poczta wyłącznie do odczytu z blokadą `Write`/`Destructive`, osobne białe listy odczytu/zapisu Home Assistant w `config/app.php` z twardym wykluczeniem zamków/alarmów/bram/`shell_command`, limity startowe `max_iterations = 6` / `15` `Write`/dobę / `150 000` tokenów/dobę, brak zapamiętywania zgody). Skorygowano diagnozę kodu (`WebToolClientInterface::generateWebReply()` implementuje już wszystkich 7 klientów) oraz doprecyzowano architekturę: `ToolRisk::ExternalRead` (zachowanie ASK dla WWW), własny walidator podzbioru JSON Schema, neutralne DTO `ToolCall`/`ToolResult` z `usage`, wznawialną maszynę stanów `AgentRunner` w SQLite i techniczny `taint tracking`. Bez zmian w `src/`, `composer.json` i konfiguracji CI. Walidacja: `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI 124/124.
+
 ## 2026-11-26 — Deploy: wymuszona komenda klucza CI (wzór guardiana)
 
 - **`ops/deploy-virral-agents` + `.github/workflows/deploy.yml`:** klucz CI nie dostaje już powłoki. Workflow wysyła wyłącznie `"<hash> auto|manual"`, a cała logika wdrożenia (czyste drzewo na `master`, `fetch`, `merge --ff-only`, pomijanie przestarzałych uruchomień, zakaz cofania ręcznym deployem, `bin/deploy-prod.sh`) wykonuje się w skrypcie po stronie serwera, uruchamianym jako wymuszona komenda (`restrict,from=…,command=…` w `authorized_keys`). Ścieżka repo jest tylko w `authorized_keys`, więc sekret `DEPLOY_PATH` nie jest już potrzebny. Workflow potwierdza sukces po ostatniej linii odpowiedzi (`wdrozone: <hash>` albo `pominieto: …`). Instalacja: `docs/DEPLOY.md`, sekcja „Wymuszona komenda”.

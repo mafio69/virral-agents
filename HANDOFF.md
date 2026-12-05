@@ -7,31 +7,23 @@
 - Historia trafia do `CHANGELOG.md`, stan projektu do `STATUS.md`, trwałe mechanizmy do `REPO.md`.
 - Bez sekretów, haseł, tokenów i ścieżek do nich.
 
-Szablon:
-
-```markdown
-## RRRR-MM-DD — <temat sesji>
-- Gałąź / ostatni commit:
-- Zrobione w tej sesji (niezacommitowane lub niezweryfikowane):
-- Od czego zacząć:
-- Pułapki:
-```
-
 ---
 
-## 2026-11-22 — Autodeploy przez Tailscale + wcześniejsze listy wyszukiwań i Smart UX
+## 2026-12-05 — Zatwierdzenie `docs/AGENT-PLAN.md` + pełna walidacja środowiska
 
-- **Gałąź:** `develop` (scalone `feat/autodeploy-tailscale`, pushnięte na `origin/develop`, zaktualizowany PR #31 → `master`). Walidacja: formatter 0/200, PHPUnit 331/331 (1500 asercji), UI 124/124.
+- **Gałąź / stan:** `feat/agent-tools-plan` (zacommitowane lokalnie: `docs/AGENT-PLAN.md`, `HANDOFF.md`, `STATUS.md`, `CHANGELOG.md`; **bez push i bez scalania**).
 - **Zrobione w tej sesji:**
-  - Autodeploy (`.github/workflows/deploy.yml`, `bin/deploy-prod.sh`, `docs/DEPLOY.md`, `tests/ui/deploy-prod.test.mjs`): start automatyczny po zielonym `Tests` na `push` do `master`, Tailscale OAuth (`tag:ci`) + SSH (`StrictHostKeyChecking=yes`), `git pull --ff-only`, warunkowy `composer install --no-dev` w obrazie `app`, `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate app` i `nginx`, healthcheck HTTP 200 (`/api/ai-connections`).
-  - Wcześniej dziś na `develop` (PR #31): listy wyszukiwań (`pool`/`ephemeral` + `saved` + kosz), Smart UX czatu, lżejszy modal (`Nowa sesja`, `Nowy prompt`, `Kontynuuj`), przycisk `+` (obraz/plik tekstowy), porządek `APP_PORT`/`LANGFUSE_BASE_URL`, limit `8192` tokenów u wszystkich dostawców AI i scalanie ról w `OpenRouterProvider`.
+  - Zweryfikowano `docs/AGENT-PLAN.md` względem kodu (`src/Infrastructure/AI/`), wpisano wszystkie 5 zatwierdzonych decyzji właściciela (Telegram long-polling bez portów, poczta tylko odczyt z taint trackingiem, osobne białe listy HA w `config/app.php` bez zamków/alarmów/bram/`shell_command`, limity `6` iteracji / `15` `Write`/dobę / `150 000` tokenów/dobę, brak zapamiętywania zgody) oraz poprawki architektoniczne (7 klientów już na `WebToolClientInterface`, `ToolRisk::ExternalRead`, neutralne DTO `ToolCall`/`ToolResult`, wznawialna maszyna stanów SQLite, własny walidator JSON Schema).
+  - Zainstalowano `vendor/` (91 paczek z `composer.lock`) przez rootless Docker (`APP_UID=0 APP_GID=0`) i potwierdzono 100% zieloną walidację: `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI (`Node 24`) 124/124.
+  - Poza repo (globalnie w konfiguracji Antigravity): utworzono skill `formularz-pytan` (przy `N≥2` pytaniach `N-1` pól `textarea` w widżecie `generative_ui` + ostatnie pytanie w czacie).
+- **Niezrobione / otwarte:**
+  - `feat/agent-tools-plan` nie jest jeszcze wypchnięta (`push`) ani scalona do `develop`.
+  - Kod w `src/` nietknięty — zadanie 1 z `docs/AGENT-PLAN.md` (`ToolRisk`, `AgentToolInterface`, walidator JSON Schema, `ToolRegistry`, refaktor `WebTools`) gotowe do startu.
+  - Zdalny MCP DevBrain (`devbrain_todo_*`) nie był jeszcze podpięty w Antigravity (w rozmowie przekazano lokalny skrypt do dodania listy `virral-agents` w DT).
 - **Od czego zacząć:**
-  1. Konfiguracja jednorazowa z `docs/DEPLOY.md` (Tailscale ACL dla `tag:ci`, OAuth Client, klucz SSH i 7 sekretów w GitHub Environment `production`) oraz weryfikacja `APP_PORT` / `LANGFUSE_BASE_URL` w `.env` na Optiplexie.
-  2. Po zielonym CI na PR #31: merge do `master` (uruchomi pierwszy autodeploy).
-  3. Kolejne z `STATUS.md`: **Faza 4** (UI panel „Dostawcy AI"), **Faza 3** (generalizacja rejestru DB), naprawa `TaskController` (`int $id`), **Faza 5** (memory).
+  1. Uzgodnić z Mariuszem `push` / scalenie `feat/agent-tools-plan` do `develop`.
+  2. Wystartować zadanie 1 z `docs/AGENT-PLAN.md` (nowy branch z `origin/develop`) albo domknąć otwarte punkty z `STATUS.md` (naprawa `TaskController` `int $id`, Faza 4/3 dostawców, testy manualne `v1.0.0`).
 - **Pułapki:**
-  - Przed oceną stanu gałęzi zawsze `git fetch --prune` — lokalne `origin/*` bywają nieaktualne.
-  - Przepływ gałęzi: gałąź zadaniowa lokalnie → testy → commit → lokalny merge do `develop` → push wyłącznie `develop` → PR `develop` → `master`.
-  - W nieśledzonych plikach roboczych na dysku są `agents.code-workspace`, `docs/INSTRUCTIONS.md`, `docs/INSTRUKCJA.md`, `docs/Makefile`, `favicon.svg` — nie dodawać ich do commita.
-  - `ControllerInvoker` (PHP-DI) nie rzutuje stringa `{id}` na `int` — używać `(int)$request->getAttribute('id')` (latent bug w `TaskController`).
-  - Rootless Docker: `./dev-start.sh` bez sudo, port `APP_PORT` (default 8181); testy UI przez `composer test-ui` (`bin/test-ui.sh`).
+  - Rootless Docker: przy `docker compose run` używaj `APP_UID=0 APP_GID=0` (bez tego brak praw zapisu do `vendor/` i `dubious ownership`).
+  - Kontener `app` ma PHP 8.4 + Composer, ale brak `node`; na hoście PHP 8.5.4 nie ma jeszcze `php8.5-xml` i `php8.5-sqlite3`, a w nieinteraktywnym bashu brak `node` w `PATH` — testy UI w kontenerze `node:24-alpine` wymagają `bash` (dla `deploy-prod.test.mjs` i `dev-start.test.mjs`).
+  - Przed oceną gałęzi zawsze `git fetch --prune`; nie commitować nieśledzonych plików roboczych (`agents.code-workspace`, `docs/INSTRUCTIONS.md`, `docs/INSTRUKCJA.md`, `docs/Makefile`, `favicon.svg`).

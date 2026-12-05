@@ -9,9 +9,9 @@
 
 ---
 
-**Ostatnia aktualizacja:** 2026-11-22
-**Gałąź:** `develop` (scalone #25–#29 oraz `feat/smart-search-lists`; master = `15e2ac8` po PR #24, PR `develop` → `master` otwarty).
-**Ostatnia walidacja (2026-11-22):** `composer check-all` — formatter 0/200, PHPUnit 331/331 (1500 asercji), UI 124/124.
+**Ostatnia aktualizacja:** 2026-12-05
+**Gałąź:** `feat/agent-tools-plan` (na bazie `develop`; PR `develop` → `master` osobno).
+**Ostatnia walidacja (2026-12-05):** `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI 124/124.
 
 ## Gotowe (w develop)
 
@@ -25,6 +25,7 @@
 - **Jakość i dokumentacja:** formatter na całym PHP (`src/`, `bin/`, `tests/`), klamry we wszystkich if/else w PHP i JS, testy spójności zmiennych środowiskowych (`EnvNamesConsistencyTest`), dokumentacja zsynchronizowana pod `v1.0.0`.
 - **Autodeploy (prod):** `.github/workflows/deploy.yml` + `bin/deploy-prod.sh` + `docs/DEPLOY.md` — automatyczny deploy po zielonym `Tests` na `master` przez Tailscale OAuth (`tag:ci`) + SSH (`git pull --ff-only`, warunkowy `composer install`, `docker compose up -d --force-recreate`, healthcheck HTTP 200). Wymaga jednorazowego wpisania 7 sekretów w GitHub Environment `production`.
 - **Testy:** E2E 5/5 działa przez zewnętrzny Mailpit `mail-trap.dom` (rejestracja/SMTP, logowanie z błędnym e-mailem/hasłem i poprawnymi danymi, czat, badanie źródeł, diagnostyka MCP).
+- **Plan agenta z narzędziami (`feat/agent-tools-plan`):** zatwierdzony `docs/AGENT-PLAN.md` (2026-12-05) z decyzjami właściciela (Telegram long-polling, poczta tylko odczyt z taint trackingiem, osobne białe listy HA, limity `6` / `15` `Write` / `150 tys.` tokenów, bez zapamiętywania zgody) i poprawioną diagnozą obecnego kodu; kod w `src/` jeszcze nieruszony.
 
 ## Otwarte / wymagane testy manualne przed tagiem `v1.0.0` (100% pass)
 
@@ -52,10 +53,11 @@
 
 ## Następny priorytet
 
-1. **Faza 4:** UI panel „Dostawcy AI" (dodawanie/edycja/usuwanie, maskowane pole klucza) na endpointach z Fazy 2.
-2. **Faza 3:** generalizacja rejestru db — dostawcy z UX widoczni i wybieralni w czacie (nachodzi na #62-497).
-3. Naprawa `TaskController` — `int $id` w `update`/`delete` nie rzutuje argumentu trasy (`TypeError` w strict mode); wzór: `(int)$request->getAttribute('id')`.
-4. **Faza 5 (później):** memory per `dostawca:model`.
-5. Reset hasła: test manualny w przeglądarce z prawdziwą pocztą + E2E przez `mail-trap.dom`.
-6. MVP: domknięcie wyszukiwarki (testy manualne MCP `szukaj` + #62-495), potem odśnieżarka krok 1.
-7. Pozostałe testy manualne → deploy na Optiplex i tag `v1.0.0`.
+1. **Agent z narzędziami (`docs/AGENT-PLAN.md`):** po scaleniu `feat/agent-tools-plan` — start kroku 1 (`ToolRisk`, `AgentToolInterface`, walidator JSON Schema, `ToolRegistry`, refaktor `WebTools`).
+2. **Faza 4:** UI panel „Dostawcy AI" (dodawanie/edycja/usuwanie, maskowane pole klucza) na endpointach z Fazy 2.
+3. **Faza 3:** generalizacja rejestru db — dostawcy z UX widoczni i wybieralni w czacie (nachodzi na #62-497).
+4. Naprawa `TaskController` — `int $id` w `update`/`delete` nie rzutuje argumentu trasy (`TypeError` w strict mode); wzór: `(int)$request->getAttribute('id')`.
+5. **Faza 5 (później):** memory per `dostawca:model`.
+6. Reset hasła: test manualny w przeglądarce z prawdziwą pocztą + E2E przez `mail-trap.dom`.
+7. MVP: domknięcie wyszukiwarki (testy manualne MCP `szukaj` + #62-495), potem odśnieżarka krok 1.
+8. Pozostałe testy manualne → deploy na Optiplex i tag `v1.0.0`.

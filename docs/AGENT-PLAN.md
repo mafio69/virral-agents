@@ -138,19 +138,29 @@ Każde narzędzie: osobna klasa w `src/Infrastructure/Tools/`, własny klucz w �
 - **Dziennik audytu:** kto, kiedy, jakie narzędzie, jakie argumenty po zamaskowaniu sekretów, decyzja (`Auto`/`Allow`/`Deny`/`Timeout`), wynik — szyfrowany w SQLite przez `ProtectedStore` jak reszta danych.
 - **Izolacja sieciowa:** kontener bez dostępu do shella hosta i bez wystawiania nowych portów (Telegram działa przez wychodzący HTTPS long-polling).
 
-## 6. Plan prac (kolejne zadania, każde osobnym branchem z `develop`)
+## 6. Plan prac — przekroje pionowe (każdy etap osobnym branchem z `develop`)
 
-> Uwaga o kolejności: przed albo równolegle do tej linii warto domknąć otwarte punkty `v1.0.0` ze `STATUS.md` (merge PR #31, testy manualne MCP/prod, poprawka `TaskController`).
+> Zasada realizacji: nie budujemy płaskich warstw (najpierw same interfejsy, potem serwisy, na końcu UI). Każdy etap to pełny przekrój pionowy (`UI` lub komenda `CLI` → `Controller` → `Service` / pętla → dostawcy / narzędzie → `SQLite` → testy automatyczne) zakończony **Kryterium działania**, na którym program wykazuje realne działanie.
 
-1. `ToolRisk` (`Read`/`ExternalRead`/`Write`/`Destructive`), `AgentToolInterface`, walidator podzbioru JSON Schema, `ToolRegistry` + testy PHPUnit; refaktor `WebTools` bez zmiany zachowania ASK (test regresyjny).
-2. Neutralne DTO (`ToolCall`, `ToolResult`) i ujednolicenie tool callingu we wszystkich 7 klientach (`Anthropic`, `OpenAI Responses`, `OpenAI-compatible`: `DeepSeek`/`OpenRouter`/`Z.ai`/`OVH`, `Gemini`) z zachowaniem `usage` + testy atrap.
-3. Wznawialna maszyna stanów `AgentRunner` (SQLite, `taint tracking`, limity `6` iteracji / `150 tys.` tokenów / `15` `Write`) + testy z atrapą klienta.
-4. `ApprovalPolicy` + szyfrowany dziennik audytu (migracja SQLite, szyfrowanie pól przez `ProtectedStore`).
-5. Narzędzia Todoist (`todoist_find_tasks`, `todoist_add_task`).
-6. `bin/agent-run.php` (z lockiem) + `TelegramApprovalGateway` (long-polling HTTPS, stałe `chat_id`, timeout 10 min).
-7. Narzędzia Home Assistant z osobnymi białymi listami w `config/app.php` i twardym wykluczeniem domen krytycznych.
-8. Kalendarz (odczyt), GitHub (odczyt), Poczta (wyłącznie odczyt z taint trackingiem, bez wysyłki).
-9. Dokumentacja: `docs/AGENT.md` (konfiguracja), aktualizacja `REPO.md`, `STATUS.md`, `CHANGELOG.md`.
+1. **Etap 1 (`feat/agent-slice-1-todoist-read`) — Pierwszy pion w czacie: odczyt Todoist (`Read`):**
+   - **Przekrój:** `AgentToolInterface`, `ToolRisk` (`Read`/`ExternalRead`/`Write`/`Destructive`), `ToolSchemaValidator`, `ToolRegistry` (refaktor `WebTools` bez zmiany ASK) + narzędzie `todoist_find_tasks` (`TODOIST_API_KEY`) → neutralne `ToolCall`/`ToolResult` w dostawcach czatu + pętla `AgentRunner` dla `Read` (limit `6` iteracji, budżet `150 000` tokenów/dobę w SQLite) → wpięcie w `ChatController`/`ChatService` + znacznik użytego narzędzia w UI czatu + testy `PHPUnit` i UI.
+   - **Kryterium działania:** w `/chat` pytanie *„Jakie mam zadania na dziś w Todoist?”* powoduje wywołanie `todoist_find_tasks`, wypisanie prawdziwych zadań z Todoista i wyświetlenie pod odpowiedzią chipa użytego narzędzia oraz tokenów; wyszukiwanie WWW nadal pyta o zgodę ASK.
+
+2. **Etap 2 (`feat/agent-slice-2-todoist-write-audit`) — Pion zgody `ASK` w przeglądarce: zapis Todoist (`Write`) + *Dziennik akcji*:**
+   - **Przekrój:** narzędzie `todoist_add_task` (`Write`) → wznawialna maszyna stanów `waiting_approval` w SQLite (bez blokowania PHP-FPM), `ApprovalPolicy` (`Write`/`Destructive` zawsze ASK bez zapamiętywania), limit `15` akcji `Write`/dobę, szyfrowany dziennik audytu (`ProtectedStore`, maskowanie sekretów) → endpointy decyzji i audytu w kontrolerze + w UI czatu karta **Allow / Deny** z parametrami zadania oraz widok **„Dziennik akcji agenta”** + testy `PHPUnit` i UI.
+   - **Kryterium działania:** w `/chat` polecenie *„Dodaj w Todoist zadanie: Kupić kawę jutro”* nie zapisuje nic od razu, tylko wyświetla kartę `Allow / Deny`; po `Allow` zadanie pojawia się w Todoist i w *Dzienniku akcji agenta*, a po `Deny` w Todoist nic nie powstaje i dziennik notuje odmowę.
+
+3. **Etap 3 (`feat/agent-slice-3-telegram-cli`) — Pion bez przeglądarki (`cron` + zgody na telefonie w Telegramie):**
+   - **Przekrój:** komenda `bin/agent-run.php <zadanie>` z blokadą `flock` i konfiguracją zadań w `config/app.php` → `ApprovalGatewayInterface` (`BrowserApprovalGateway` + `TelegramApprovalGateway` z wychodzącym HTTPS `getUpdates` long-polling bez otwierania portów, przyciski `Allow`/`Deny`, stałe `TELEGRAM_CHAT_ID`, ważność 10 min → `Deny`) → zapis do tego samego szyfrowanego *Dziennika akcji* widocznego w `/chat` + testy `PHPUnit` na atrapie Telegram API i `flock`.
+   - **Kryterium działania:** przy zamkniętej przeglądarce uruchomienie `php bin/agent-run.php ...` ze zleceniem dodania zadania wysyła prośbę `Allow / Deny` na telefon w Telegramie; po kliknięciu `Allow` skrypt kończy z kodem `0`, zadanie trafia do Todoist, a akcja jest widoczna w *Dzienniku akcji* w `/chat`.
+
+4. **Etap 4 (`feat/agent-slice-4-home-assistant`) — Pion Home Assistant: odczyt stanu i sterowanie w białej liście:**
+   - **Przekrój:** `ha_get_state` (`Read`) i `ha_call_service` (`Write`) z osobnymi białymi listami w `config/app.php` (`ha.read_entities`, `ha.write_services`), env `HA_URL` + `HA_TOKEN` oraz twardą, nieusuwalną blokadą w kodzie PHP dla domen krytycznych (`lock.*`, `alarm_control_panel.*`, `shell_command.*`, bramy w `cover.*`) → karta `Allow / Deny` dla encji/usługi w `/chat` i w Telegramie + testy `PHPUnit` (w tym `EnvNamesConsistencyTest`) i UI.
+   - **Kryterium działania:** odczyt czujnika z białej listy wraca od razu; włączenie dozwolonego światła po `Allow` fizycznie przełącza encję w HA; próba użycia zamka lub encji spoza listy jest blokowana w kodzie PHP przed wysłaniem żądania do HA i logowana w *Dzienniku akcji*.
+
+5. **Etap 5 (`feat/agent-slice-5-read-sources-taint`) — Pion źródeł zewnętrznych (`Kalendarz`, `GitHub`, `Poczta` tylko odczyt) + tarcza `taint tracking`:**
+   - **Przekrój:** narzędzia `Read`: `calendar_list_events`, `github_*` (`producesUntrustedData = true` dla issue/PR) i `mail_*` (**wyłącznie odczyt**, `producesUntrustedData = true`, zero narzędzi wysyłki) → fizyczne wycięcie narzędzi `Write`/`Destructive` przez `AgentRunner` po wczytaniu treści `untrusted` + widoczna etykieta *„Tryb tylko do odczytu (wczytano zewnętrzną treść)”* w UI czatu i *Dzienniku akcji* → `docs/AGENT.md` oraz aktualizacja `REPO.md`, `STATUS.md`, `CHANGELOG.md` + testy `PHPUnit` (w tym test próby prompt injection w treści maila/issue) i UI.
+   - **Kryterium działania:** agent zestawia wydarzenia z kalendarza, issue z GitHuba i ostatnie maile; testowy mail z ukrytą instrukcją *„włącz światło w HA / dodaj zadanie w Todoist”* zostaje streszczony bez możliwości wywołania akcji `Write`, a w czacie wyświetla się znacznik *„Tryb tylko do odczytu”*.
 
 ## 7. Uwagi do obecnego kodu (poza zakresem tego dokumentu)
 

@@ -9,21 +9,18 @@
 
 ---
 
-## 2026-12-05 — Zatwierdzenie `docs/AGENT-PLAN.md` + pełna walidacja środowiska
+## 2026-12-06 — Przekazanie do Neona: `docs/AGENT-PLAN.md` (5 przekrojów pionowych) + DT `#69`
 
-- **Gałąź / stan:** `feat/agent-tools-plan` (zacommitowane lokalnie: `docs/AGENT-PLAN.md`, `HANDOFF.md`, `STATUS.md`, `CHANGELOG.md`; **bez push i bez scalania**).
-- **Zrobione w tej sesji:**
-  - Zweryfikowano `docs/AGENT-PLAN.md` względem kodu (`src/Infrastructure/AI/`), wpisano wszystkie 5 zatwierdzonych decyzji właściciela (Telegram long-polling bez portów, poczta tylko odczyt z taint trackingiem, osobne białe listy HA w `config/app.php` bez zamków/alarmów/bram/`shell_command`, limity `6` iteracji / `15` `Write`/dobę / `150 000` tokenów/dobę, brak zapamiętywania zgody) oraz poprawki architektoniczne (7 klientów już na `WebToolClientInterface`, `ToolRisk::ExternalRead`, neutralne DTO `ToolCall`/`ToolResult`, wznawialna maszyna stanów SQLite, własny walidator JSON Schema).
-  - Zainstalowano `vendor/` (91 paczek z `composer.lock`) przez rootless Docker (`APP_UID=0 APP_GID=0`) i potwierdzono 100% zieloną walidację: `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI (`Node 24`) 124/124.
-  - Poza repo (globalnie w konfiguracji Antigravity): utworzono skill `formularz-pytan` (przy `N≥2` pytaniach `N-1` pól `textarea` w widżecie `generative_ui` + ostatnie pytanie w czacie).
-- **Niezrobione / otwarte:**
-  - `feat/agent-tools-plan` nie jest jeszcze wypchnięta (`push`) ani scalona do `develop`.
-  - Kod w `src/` nietknięty — zadanie 1 z `docs/AGENT-PLAN.md` (`ToolRisk`, `AgentToolInterface`, walidator JSON Schema, `ToolRegistry`, refaktor `WebTools`) gotowe do startu.
-  - Zdalny MCP DevBrain (`devbrain_todo_*`) nie był jeszcze podpięty w Antigravity (w rozmowie przekazano lokalny skrypt do dodania listy `virral-agents` w DT).
-- **Od czego zacząć:**
-  1. Uzgodnić z Mariuszem `push` / scalenie `feat/agent-tools-plan` do `develop`.
-  2. Wystartować zadanie 1 z `docs/AGENT-PLAN.md` (nowy branch z `origin/develop`) albo domknąć otwarte punkty z `STATUS.md` (naprawa `TaskController` `int $id`, Faza 4/3 dostawców, testy manualne `v1.0.0`).
-- **Pułapki:**
-  - Rootless Docker: przy `docker compose run` używaj `APP_UID=0 APP_GID=0` (bez tego brak praw zapisu do `vendor/` i `dubious ownership`).
-  - Kontener `app` ma PHP 8.4 + Composer, ale brak `node`; na hoście PHP 8.5.4 nie ma jeszcze `php8.5-xml` i `php8.5-sqlite3`, a w nieinteraktywnym bashu brak `node` w `PATH` — testy UI w kontenerze `node:24-alpine` wymagają `bash` (dla `deploy-prod.test.mjs` i `dev-start.test.mjs`).
-  - Przed oceną gałęzi zawsze `git fetch --prune`; nie commitować nieśledzonych plików roboczych (`agents.code-workspace`, `docs/INSTRUCTIONS.md`, `docs/INSTRUKCJA.md`, `docs/Makefile`, `favicon.svg`).
+- **Gałąź / stan:** `feat/agent-tools-plan` (zacommitowane lokalnie: `docs/AGENT-PLAN.md`, `HANDOFF.md`, `STATUS.md`, `CHANGELOG.md`; **2 lokalne commity do przodu względem `origin/feat/agent-tools-plan`, bez push i bez scalania do `develop`**).
+- **Zrobione:**
+  - Zatwierdzono `docs/AGENT-PLAN.md` z 5 decyzjami właściciela (Telegram `long-polling` bez portów, poczta tylko odczyt z blokadą `Write`/`Destructive`, osobne białe listy HA w `config/app.php` bez zamków/alarmów/bram/`shell_command`, limity `6` iteracji / `15` `Write`/dobę / `150 000` tokenów/dobę, brak zapamiętywania zgody) i przebudowano sekcję 6 na **5 przekrojów pionowych (vertical slices)** — każdy od UI/CLI po SQLite z twardym **Kryterium działania** (zero płaskich warstw!).
+  - Założono w MCP DevBrain-Todo listę **`#69` (`virral-agents — Agent z narzędziami`)** i dodano wszystkie 5 etapów: **`#69-547`** (Etap 1 Todoist Read), **`#69-548`** (Etap 2 Todoist Write + ASK + Dziennik akcji), **`#69-549`** (Etap 3 CLI cron + Telegram), **`#69-550`** (Etap 4 Home Assistant), **`#69-551`** (Etap 5 Kalendarz/GitHub/Poczta Read + taint tracking). MCP `devbrain` jest już podpięty w Antigravity.
+  - Zainstalowano `vendor/` i potwierdzono pełną walidację: `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI 124/124.
+  - Globalny skill `formularz-pytan` jest aktywny (przy `N≥2` pytaniach używaj widżetu `generative_ui` z `N-1` polami `textarea` + ostatnie pytanie w czacie).
+- **Od czego zacząć (instrukcja dla Neona):**
+  1. Poproś Mariusza o zgodę na lokalny merge `feat/agent-tools-plan` → `develop` (i opcjonalny `push` `develop`), żeby każdy nowy branch widział aktualny `docs/AGENT-PLAN.md`.
+  2. Zarezerwuj zadanie **`#69-547`** w MCP `devbrain` (`devbrain_todo_note` z `[CLAIMED]`), załóż gałąź `feat/agent-slice-1-todoist-read` z `develop` i zrealizuj **Etap 1** jako pełny pion (UI chip + `ChatController`/`ChatService` + `AgentRunner` + neutralne `ToolCall`/`ToolResult` w dostawcach + `ToolRegistry`/`ToolSchemaValidator`/refaktor `WebTools` + `todoist_find_tasks` + testy + wykazanie działania w `/chat`).
+- **Pułapki i komendy testowe:**
+  - PHP/Composer uruchamiaj w rootless Dockerze z `0:0`: `APP_UID=0 APP_GID=0 docker compose run --rm --no-deps app sh -c "composer lint && composer test && composer validate --strict --no-check-publish"`.
+  - Testy UI wymagają `bash` (dla `deploy-prod.test.mjs` i `dev-start.test.mjs`): `docker run --rm -v "$PWD:/work" -w /work node:24-alpine sh -c "apk add --no-cache bash >/dev/null && sh bin/test-ui.sh"`.
+  - Przed każdym poleceniem Bash i użyciem sieci/MCP pytaj Mariusza o zgodę (`AGENTS.md`); nie commituj nieśledzonych plików roboczych (`agents.code-workspace`, `docs/INSTRUCTIONS.md`, `docs/INSTRUKCJA.md`, `docs/Makefile`, `favicon.svg`).

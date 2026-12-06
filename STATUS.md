@@ -9,8 +9,8 @@
 
 ---
 
-**Ostatnia aktualizacja:** 2026-12-05
-**Gałąź:** `feat/agent-tools-plan` (na bazie `develop`; PR `develop` → `master` osobno).
+**Ostatnia aktualizacja:** 2026-12-06
+**Gałąź:** `feat/agent-tools-plan` (na bazie `develop`; gotowa do scalenia do `develop` przed startem `#69-547`).
 **Ostatnia walidacja (2026-12-05):** `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI 124/124.
 
 ## Gotowe (w develop)
@@ -53,7 +53,7 @@
 
 ## Następny priorytet
 
-1. **Agent z narzędziami (`docs/AGENT-PLAN.md`):** po scaleniu `feat/agent-tools-plan` — start kroku 1 (`ToolRisk`, `AgentToolInterface`, walidator JSON Schema, `ToolRegistry`, refaktor `WebTools`).
+1. **Agent z narzędziami (`docs/AGENT-PLAN.md`, lista DT `#69` `virral-agents — Agent z narzędziami`, zadania `#69-547`–`#69-551`):** po scaleniu `feat/agent-tools-plan` — start **Etapu 1 (`#69-547`)** (pierwszy pion w czacie: odczyt Todoist `Read` z chipem narzędzia w UI).
 2. **Faza 4:** UI panel „Dostawcy AI" (dodawanie/edycja/usuwanie, maskowane pole klucza) na endpointach z Fazy 2.
 3. **Faza 3:** generalizacja rejestru db — dostawcy z UX widoczni i wybieralni w czacie (nachodzi na #62-497).
 4. Naprawa `TaskController` — `int $id` w `update`/`delete` nie rzutuje argumentu trasy (`TypeError` w strict mode); wzór: `(int)$request->getAttribute('id')`.

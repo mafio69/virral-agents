@@ -10,7 +10,7 @@
 ---
 
 **Ostatnia aktualizacja:** 2026-12-06
-**Gałąź:** `feat/agent-slice-1-todoist-read` (Etap 1 `#69-547` gotowy po pełnej walidacji; oczekuje na commit i test na żywo).
+**Gałąź:** `feat/agent-slice-1-todoist-read` (Etap 1 `#69-547` zacommitowany, aplikacja dev działa na `http://localhost:8585`; w trakcie diagnoza zablokowanego `#send-button` w teście manualnym).
 **Ostatnia walidacja (2026-12-06):** `composer lint` 0/218, `PHPUnit` 351/351 (1582 asercje), `composer validate --strict` OK, testy UI 127/127.
 
 ## Gotowe (w develop)

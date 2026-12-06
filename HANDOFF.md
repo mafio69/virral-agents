@@ -9,18 +9,17 @@
 
 ---
 
-## 2026-12-06 — Etap 1 (`#69-547`): pierwszy pion agenta w czacie (`Todoist Read`)
+## 2026-12-06 — Przerwa w trakcie testu manualnego Etapu 1 (`#69-547`)
 
-- **Gałąź / stan:** `feat/agent-slice-1-todoist-read` (od lokalnego `develop` z włączonym `feat/agent-tools-plan`). Wszystkie zmiany gotowe i zweryfikowane; oczekują na zgodę Mariusza na lokalny `commit`, sprawdzenie na żywo w `/chat` oraz oznaczenie `#69-547` jako `done`.
+- **Gałąź / stan:** `feat/agent-slice-1-todoist-read` (zacommitowane lokalnie: Etap 1 `172f94a` + poprawki `bin/restoreDevPass.sh` i `bin/restore-dev-user.php` + handoff/status; **bez push i bez scalania**). Aplikacja dev działa lokalnie na `http://localhost:8585` (`./dev-start.sh`, `.env` z Latitude).
 - **Zrobione w tej sesji:**
-  - `src/Dto/Agent/` (`ToolRisk`, `ToolContext`, `ToolCall`, `ToolResult`, `AgentModelReply`) + `src/Infrastructure/Tools/` (`AgentToolInterface`, `ToolSchemaValidator`, `ToolRegistry` z `forContext(tainted)`, `WebSearchTool`, `WebFetchTool`, `TodoistFindTasksTool`) oraz refaktor `src/Infrastructure/AI/WebTools.php` bez zmiany ASK.
-  - Neutralny kontrakt `AgentToolClientInterface::generateWithToolCalls()` (+ `ToolCallParser`) we wszystkich 7 klientach AI (`Anthropic`, `OpenAI Responses`, `Gemini`, `DeepSeek`, `OpenRouter`, `OpenAiCompatClient`/Z.ai, `OvhAiClient`).
-  - `AgentRunner` (pętla `Read` maks. 6 iteracji, dzienny budżet 150 000 tokenów przez `ChatUsageRepository::sumTokensToday()` + fallback ze znaków) wpięty w `ChatReplyGenerator` / `ChatService` / `dependencies.php` + konfiguracja `agent` w `config/app.php` i `TODOIST_API_KEY` w `settings.php` / `php-fpm-env.conf` / `docker-compose.yml`.
-  - UI czatu: `public/ui/chat/chat-tools.js` (`Użyto narzędzia: todoist_find_tasks`) podpięty w `chat-app.js` i `chat.html` (`?v=20261206-agent-tools`).
-  - Pełna walidacja: `composer lint` 0/218, `PHPUnit` 351/351 (1582 asercje), `composer validate --strict` OK, testy UI (`Node 24`) 127/127.
-- **Od czego zacząć:**
-  1. Zacommitować `feat/agent-slice-1-todoist-read`, wykonać test na żywo w `/chat` z `TODOIST_API_KEY` w `.env` („Jakie mam zadania na dziś w Todoist?”) i oznaczyć `#69-547` jako `done` w MCP `devbrain`.
-  2. Wystartować **Etap 2 (`#69-548`, `feat/agent-slice-2-todoist-write-audit`)**: `todoist_add_task` (`Write`), wznawialne `waiting_approval` w SQLite, karta `Allow`/`Deny` w UI + *Dziennik akcji agenta*.
-- **Pułapki:**
-  - PHP/Composer uruchamiaj w rootless Dockerze z `APP_UID=0 APP_GID=0`; testy UI w `node:24-alpine` wymagają `bash`.
-  - Po dopisaniu `TODOIST_API_KEY` do `.env` odtwórz kontener `app` (`docker compose up -d --force-recreate app`).
+  - Pełny pion **Etapu 1 (`#69-547`)**: `ToolRisk`/`ToolRegistry`/`ToolSchemaValidator` + refaktor `WebTools` (bez zmiany ASK) + `TodoistFindTasksTool` + neutralny `AgentToolClientInterface::generateWithToolCalls()` u wszystkich 7 klientów AI + `AgentRunner` (limit 6 iteracji, dzienny budżet 150 000 tokenów w SQLite) + chip narzędzia w UI (`public/ui/chat/chat-tools.js`).
+  - Naprawiono `bin/restoreDevPass.sh` (usunięto `sudo`, dodano wykrywanie rootless Docker `0:0` / rootful `1000:1000` z `-u`) oraz `bin/restore-dev-user.php` (usunięto przypadkowe ` ./` przed `<?php` w linii 1).
+  - Pełna walidacja zielona: `composer lint` 0/218, `PHPUnit` 351/351 (1582 asercje), `composer validate --strict` OK, testy UI (`Node 24`) 127/127.
+- **Otwarte — od czego zacząć po przerwie:**
+  1. **Naprawić uprawnienia do `var/logs/` (znaleziona przyczyna zablokowanego `#send-button` na `http://localhost:8585/chat`!):** `GET /api/chats` zwraca `HTTP 200` z PHP Warningiem przed JSON-em: `Warning: file_put_contents(/var/www/var/logs/2026/12/2026-12-06.log): Failed to open stream: Permission denied` — co psuje parsowanie JSON i zostawia `state.authenticated = null` w UI. Naprawić właściciela/uprawnienia `var/logs/` pod rootless Docker (`APP_UID=0:0`) i sprawdzić `display_errors=Off` w PHP-FPM.
+  2. Dokończyć test na żywo Etapu 1 w `/chat` (z `TODOIST_API_KEY` w `.env`: *„Jakie mam zadania na dziś w Todoist?”* → odpowiedź z zadaniami + chip `Użyto narzędzia: todoist_find_tasks`) i dopiero wtedy oznaczyć `#69-547` jako `done` w MCP `devbrain` (obecnie `[CLAIMED]`).
+  3. Po odbiorze Etapu 1 — wystartować **Etap 2 (`#69-548`, `feat/agent-slice-2-todoist-write-audit`)**.
+- **Stałe pozwolenia i pułapki:**
+  - Mariusz potwierdził stałe pozwolenie na: pełne testy przed commitem, samodzielny lokalny `commit` po zielonych testach, uruchamianie `./dev-start.sh` oraz `docker compose logs`.
+  - Rootless Docker: `APP_UID=0 APP_GID=0` przy `docker compose run`; testy UI w `node:24-alpine` wymagają `bash`.

@@ -26,6 +26,12 @@ return [
         // zostają jako przycięte wiadomości użytkownika (HistoryCompactor, T3.1).
         'context_recent_turns' => 8,
     ],
+    'agent' => [
+        // Zatwierdzone limity z docs/AGENT-PLAN.md (2026-12-05).
+        'max_iterations' => 6,
+        'daily_token_budget' => 150000,
+        'daily_write_limit' => 15,
+    ],
     'research' => [
         // Nagłówki fetchera stron (E2.2): realistyczny UA omija blokady 403 portali,
         // Accept-Language jak w przeglądarce. Fetch pozostaje bez cookies i bez JS.

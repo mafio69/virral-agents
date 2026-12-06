@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AI;
 
+use App\Dto\Agent\AgentModelReply;
 use App\Dto\AI\AiReply;
 use App\Exception\AiConnectionException;
+use App\Infrastructure\Tools\ToolRegistry;
 use Closure;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
@@ -13,7 +15,7 @@ use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use Psr\Http\Message\ResponseInterface;
 
-final readonly class OpenAiCompatClient implements MultimodalClientInterface, ToolCallingClientInterface, WebToolClientInterface
+final readonly class OpenAiCompatClient implements MultimodalClientInterface, ToolCallingClientInterface, WebToolClientInterface, AgentToolClientInterface
 {
     public const MIN_MAX_TOKENS = 8192;
     private const MAX_RATE_LIMIT_RETRIES = 2;
@@ -86,6 +88,38 @@ final readonly class OpenAiCompatClient implements MultimodalClientInterface, To
             throw new AiConnectionException('invalid_response');
         }
         return new AiReply($text, usage: $usage);
+    }
+
+    public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+    {
+        $hasTools = !$tools->isEmpty();
+        $payload = [
+            'model' => $model !== '' ? $model : $this->defaultModel,
+            'messages' => ToolCallParser::toOpenAiChatMessages($messages),
+            'max_tokens' => $this->maxTokens,
+        ];
+        if ($hasTools) {
+            $payload['tools'] = $tools->compat();
+            $payload['tool_choice'] = 'auto';
+            $payload['parallel_tool_calls'] = false;
+        }
+        $body = $this->decode($this->request('POST', 'chat/completions', $payload));
+        $message = $this->extractAssistantMessage($body);
+        $usage = $this->extractUsage($body);
+        $firstCall = $message['tool_calls'][0] ?? null;
+        if ($hasTools && is_array($firstCall) && is_array($firstCall['function'] ?? null)) {
+            $function = $firstCall['function'];
+            return new AgentModelReply(
+                toolCall: ToolCallParser::parse($tools, $firstCall['id'] ?? null, $function['name'] ?? null, $function['arguments'] ?? null),
+                usage: $usage,
+            );
+        }
+        $text = $message['content'] ?? null;
+        if (!is_string($text) || trim($text) === '') {
+            throw new AiConnectionException('invalid_response');
+        }
+
+        return new AgentModelReply(text: $text, usage: $usage);
     }
 
     /** @return list<array<string, mixed>> */

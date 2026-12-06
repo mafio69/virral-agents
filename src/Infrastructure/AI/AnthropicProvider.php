@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AI;
 
+use App\Dto\Agent\AgentModelReply;
+use App\Dto\Agent\ToolCall;
+use App\Dto\Agent\ToolResult;
 use App\Exception\AiConnectionException;
+use App\Infrastructure\Tools\ToolRegistry;
 
-final class AnthropicProvider implements ChatProviderInterface, WebToolClientInterface
+final class AnthropicProvider implements ChatProviderInterface, WebToolClientInterface, AgentToolClientInterface
 {
     private ?array $models = null;
 
@@ -71,6 +75,104 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
     public function generateWebReply(array $messages, string $model): \App\Dto\AI\AiReply
     {
         return $this->reply($messages, $model, true);
+    }
+
+    public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+    {
+        $hasTools = !$tools->isEmpty();
+        [$system, $conversation] = $this->formatMessages($messages);
+        $body = $this->transport->request('POST', 'messages', [
+            'model' => $model,
+            'max_tokens' => 8192,
+            'messages' => $conversation,
+            ...($system !== [] ? ['system' => $system] : []),
+            ...($hasTools ? ['tools' => $tools->anthropic(), 'tool_choice' => ['type' => 'auto', 'disable_parallel_tool_use' => true]] : []),
+        ]);
+        if (isset($body['error'])) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $usage = is_array($body['usage'] ?? null) ? $body['usage'] : null;
+        $text = [];
+        foreach ($body['content'] ?? [] as $part) {
+            if ($hasTools && ($part['type'] ?? '') === 'tool_use') {
+                return new AgentModelReply(
+                    toolCall: ToolCallParser::parse($tools, $part['id'] ?? null, $part['name'] ?? null, $part['input'] ?? null),
+                    usage: $usage,
+                );
+            }
+            if (($part['type'] ?? '') === 'text' && is_string($part['text'] ?? null)) {
+                $text[] = $part['text'];
+            }
+        }
+        $result = implode("\n", $text);
+        if (trim($result) === '') {
+            throw new AiConnectionException('invalid_response');
+        }
+
+        return new AgentModelReply(text: $result, usage: $usage);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $messages
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>}
+     */
+    private function formatMessages(array $messages): array
+    {
+        $system = [];
+        $conversation = [];
+        foreach ($messages as $message) {
+            $role = $message['role'] ?? null;
+            if ($role === 'assistant_tool_call' && ($message['call'] ?? null) instanceof ToolCall) {
+                $call = $message['call'];
+                $conversation[] = [
+                    'role' => 'assistant',
+                    'content' => [[
+                        'type' => 'tool_use',
+                        'id' => $call->callId,
+                        'name' => $call->name,
+                        'input' => $call->arguments === [] ? (object) [] : $call->arguments,
+                    ]],
+                ];
+                continue;
+            }
+            if ($role === 'tool_result' && ($message['result'] ?? null) instanceof ToolResult) {
+                $result = $message['result'];
+                $conversation[] = [
+                    'role' => 'user',
+                    'content' => [[
+                        'type' => 'tool_result',
+                        'tool_use_id' => $result->callId,
+                        'content' => $result->outputJson(),
+                    ]],
+                ];
+                continue;
+            }
+            $content = is_string($message['content']) ? [['type' => 'text', 'text' => $message['content']]]
+                : array_map(static function (array $part): array {
+                    if ($part['type'] === 'text') {
+                        return ['type' => 'text', 'text' => $part['text']];
+                    }
+                    if ($part['type'] !== 'image_url') {
+                        throw new AiConnectionException('invalid_response');
+                    }
+                    $image = InlineImage::parse($part['image_url']['url']);
+                    return ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $image['mime_type'], 'data' => $image['data']]];
+                }, $message['content']);
+            if (in_array($role, ['system', 'developer'], true)) {
+                foreach ($content as $block) {
+                    if ($block['type'] !== 'text') {
+                        throw new AiConnectionException('invalid_response');
+                    }
+                    $system[] = $block;
+                }
+            } elseif (in_array($role, ['user', 'assistant'], true)) {
+                $conversation[] = ['role' => $role, 'content' => $content];
+            } else {
+                throw new AiConnectionException('invalid_response');
+            }
+        }
+
+        return [$system, $conversation];
     }
 
     private function reply(array $messages, ?string $model, bool $web): \App\Dto\AI\AiReply

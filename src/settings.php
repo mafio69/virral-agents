@@ -52,6 +52,9 @@ return function (ContainerBuilder $containerBuilder) {
         'mcp_url' => $sensitiveValue('MCP_SEARCH_URL', 'http://mcp-search:8000/mcp'),
         'mcp_token' => $sensitiveValue('MCP_AUTH_TOKEN', ''),
     ];
+    $settings['todoist'] = [
+        'key' => $sensitiveValue('TODOIST_API_KEY'),
+    ];
     $settings['ovh_ai']['token'] = $sensitiveValue('OVH_AI_ENDPOINTS_ACCESS_TOKEN');
     $settings['mail']['dsn'] = $sensitiveValue('MAIL_DSN', $settings['mail']['dsn']);
     $trustedProxies = $sensitiveValue('TRUSTED_PROXIES');

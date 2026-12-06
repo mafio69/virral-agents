@@ -10,8 +10,8 @@
 ---
 
 **Ostatnia aktualizacja:** 2026-12-06
-**Gałąź:** `feat/agent-tools-plan` (na bazie `develop`; gotowa do scalenia do `develop` przed startem `#69-547`).
-**Ostatnia walidacja (2026-12-05):** `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI 124/124.
+**Gałąź:** `feat/agent-slice-1-todoist-read` (Etap 1 `#69-547` gotowy po pełnej walidacji; oczekuje na commit i test na żywo).
+**Ostatnia walidacja (2026-12-06):** `composer lint` 0/218, `PHPUnit` 351/351 (1582 asercje), `composer validate --strict` OK, testy UI 127/127.
 
 ## Gotowe (w develop)
 
@@ -25,7 +25,7 @@
 - **Jakość i dokumentacja:** formatter na całym PHP (`src/`, `bin/`, `tests/`), klamry we wszystkich if/else w PHP i JS, testy spójności zmiennych środowiskowych (`EnvNamesConsistencyTest`), dokumentacja zsynchronizowana pod `v1.0.0`.
 - **Autodeploy (prod):** `.github/workflows/deploy.yml` + `bin/deploy-prod.sh` + `docs/DEPLOY.md` — automatyczny deploy po zielonym `Tests` na `master` przez Tailscale OAuth (`tag:ci`) + SSH (`git pull --ff-only`, warunkowy `composer install`, `docker compose up -d --force-recreate`, healthcheck HTTP 200). Wymaga jednorazowego wpisania 7 sekretów w GitHub Environment `production`.
 - **Testy:** E2E 5/5 działa przez zewnętrzny Mailpit `mail-trap.dom` (rejestracja/SMTP, logowanie z błędnym e-mailem/hasłem i poprawnymi danymi, czat, badanie źródeł, diagnostyka MCP).
-- **Plan agenta z narzędziami (`feat/agent-tools-plan`):** zatwierdzony `docs/AGENT-PLAN.md` (2026-12-05) z decyzjami właściciela (Telegram long-polling, poczta tylko odczyt z taint trackingiem, osobne białe listy HA, limity `6` / `15` `Write` / `150 tys.` tokenów, bez zapamiętywania zgody) i poprawioną diagnozą obecnego kodu; kod w `src/` jeszcze nieruszony.
+- **Agent z narzędziami — Etap 1 (`#69-547`, `feat/agent-slice-1-todoist-read`):** pełny pion `Read` w czacie: `ToolRisk`/`ToolRegistry`/`ToolSchemaValidator` + refaktor `WebTools` (bez zmiany ASK) + `TodoistFindTasksTool` (`TODOIST_API_KEY`) + neutralny kontrakt `AgentToolClientInterface::generateWithToolCalls()` we wszystkich 7 klientach AI + `AgentRunner` (limit 6 iteracji, dzienny budżet 150 000 tokenów w SQLite) + chip użytego narzędzia w UI czatu (`chat-tools.js`). Testy: PHPUnit 351/351, UI 127/127.
 
 ## Otwarte / wymagane testy manualne przed tagiem `v1.0.0` (100% pass)
 
@@ -53,7 +53,7 @@
 
 ## Następny priorytet
 
-1. **Agent z narzędziami (`docs/AGENT-PLAN.md`, lista DT `#69` `virral-agents — Agent z narzędziami`, zadania `#69-547`–`#69-551`):** po scaleniu `feat/agent-tools-plan` — start **Etapu 1 (`#69-547`)** (pierwszy pion w czacie: odczyt Todoist `Read` z chipem narzędzia w UI).
+1. **Agent z narzędziami (`docs/AGENT-PLAN.md`, lista DT `#69` `virral-agents — Agent z narzędziami`):** test na żywo Etapu 1 (`#69-547`) z `TODOIST_API_KEY` w `/chat` → start **Etapu 2 (`#69-548`)** (`todoist_add_task` `Write` + karta `Allow`/`Deny` + szyfrowany *Dziennik akcji*).
 2. **Faza 4:** UI panel „Dostawcy AI" (dodawanie/edycja/usuwanie, maskowane pole klucza) na endpointach z Fazy 2.
 3. **Faza 3:** generalizacja rejestru db — dostawcy z UX widoczni i wybieralni w czacie (nachodzi na #62-497).
 4. Naprawa `TaskController` — `int $id` w `update`/`delete` nie rzutuje argumentu trasy (`TypeError` w strict mode); wzór: `(int)$request->getAttribute('id')`.

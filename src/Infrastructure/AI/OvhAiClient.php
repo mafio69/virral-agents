@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AI;
 
+use App\Dto\Agent\AgentModelReply;
+use App\Infrastructure\Tools\ToolRegistry;
 use GuzzleHttp\ClientInterface;
 
-final readonly class OvhAiClient implements WebToolClientInterface
+final readonly class OvhAiClient implements WebToolClientInterface, AgentToolClientInterface
 {
     private OpenAiCompatClient $client;
 
@@ -43,6 +45,11 @@ final readonly class OvhAiClient implements WebToolClientInterface
     public function generateWebReply(array $messages, string $model): \App\Dto\AI\AiReply
     {
         return $this->client->generateWebReply($messages, $this->resolveModel($model));
+    }
+
+    public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+    {
+        return $this->client->generateWithToolCalls($messages, $tools, $this->resolveModel($model));
     }
 
     /** @return list<array<string, mixed>> */

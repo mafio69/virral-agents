@@ -32,6 +32,9 @@ final readonly class ChatService
         private readonly HistoryCompactor $historyCompactor = new HistoryCompactor(),
         private readonly ?\App\Observability\LangfuseTrace $langfuse = null,
         private readonly ?\App\Repository\ChatUsageRepository $chatUsageRepository = null,
+        private readonly ?AgentRunner $agentRunner = null,
+        private readonly ?\App\Repository\AgentApprovalRepository $agentApprovalRepository = null,
+        private readonly ?\App\Repository\AgentAuditRepository $agentAuditRepository = null,
     ) {
     }
 
@@ -86,6 +89,19 @@ final readonly class ChatService
         $messages = $this->attachUsageToMessages(
             $this->chatRepository->findMessagesByChatId($chatId)
         );
+        $pendingApproval = null;
+        if ($this->agentApprovalRepository !== null) {
+            $pending = $this->agentApprovalRepository->findPendingForChat($chatId, $userId);
+            if ($pending !== null) {
+                $pendingApproval = [
+                    'id' => $pending['id'],
+                    'tool_name' => $pending['tool_name'],
+                    'risk' => $pending['risk'],
+                    'arguments' => AgentSecretRedactor::redact($pending['arguments']),
+                    'status' => $pending['status'],
+                ];
+            }
+        }
 
         return new ChatResult(
             id: (int)$chat['id'],
@@ -94,6 +110,7 @@ final readonly class ChatService
             createdAt: $chat['created_at'],
             messages: $messages,
             model: $this->resolveModel($chat['model'] ?? null),
+            pendingApproval: $pendingApproval,
         );
     }
 
@@ -180,8 +197,14 @@ final readonly class ChatService
         $startNs = (int) hrtime(true);
         // Add assistant message
         try {
-            $reply = $input->research ? $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId)
-                : $this->replyGenerator->generate($client, $messageHistory, $apiModel, $input->search);
+            if ($input->research) {
+                $reply = $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
+            } elseif ($this->replyGenerator instanceof ChatReplyGenerator) {
+                $toolContext = new \App\Dto\Agent\ToolContext(userId: $input->userId, chatId: $input->chatId);
+                $reply = $this->replyGenerator->generate($client, $messageHistory, $apiModel, $input->search, $toolContext);
+            } else {
+                $reply = $this->replyGenerator->generate($client, $messageHistory, $apiModel, $input->search);
+            }
             $aiMessageId = $this->chatRepository->addMessage($input->chatId, 'assistant', $reply->text, $reply->images, $reply->kind);
             $this->recordUsage($aiMessageId, $apiModel, $reply);
             $this->chatRepository->finishReply($userMessageId, true);
@@ -268,6 +291,64 @@ final readonly class ChatService
     }
 
     /**
+     * Resolves an explicit user Allow/Deny decision for a paused agent tool run.
+     *
+     * @return array{approval_id: int, decision: string, message: array<string, mixed>}
+     */
+    public function decideAgentApproval(int $approvalId, int $userId, string $decision): array
+    {
+        if ($this->agentRunner === null || $this->agentApprovalRepository === null) {
+            throw new ValidationException('Zatwierdzanie akcji agenta jest niedostępne.');
+        }
+
+        $pending = $this->agentApprovalRepository->findByIdForUser($approvalId, $userId);
+        if ($pending === null) {
+            throw new NotFoundException('Nie znaleziono oczekującej akcji do zatwierdzenia.');
+        }
+
+        $chatId = (int) $pending['chat_id'];
+        $chat = $this->chatRepository->findById($chatId);
+        if (!$chat || (int) $chat['user_id'] !== $userId) {
+            throw new NotFoundException('Chat not found');
+        }
+
+        [$selector, $client, $apiModel] = $this->resolveClient($chat);
+        if (!$client instanceof \App\Infrastructure\AI\AgentToolClientInterface) {
+            throw new ValidationException('Wybrany model nie obsługuje wywołań narzędzi agenta.');
+        }
+
+        $context = new \App\Dto\Agent\ToolContext(userId: $userId, chatId: $chatId);
+        try {
+            $reply = $this->agentRunner->resumeAfterDecision($approvalId, $decision, $client, $context);
+            $aiMessageId = $this->chatRepository->addMessage($chatId, 'assistant', $reply->text, $reply->images, $reply->kind);
+            $this->recordUsage($aiMessageId, $apiModel, $reply);
+        } catch (\Throwable $e) {
+            $this->logReplyFailure('Agent approval resume failed', $e, $chatId, $userId, $selector);
+            throw $e;
+        }
+
+        return [
+            'approval_id' => $approvalId,
+            'decision' => strtolower(trim($decision)),
+            'message' => $this->assistantPayload($aiMessageId, $chatId, $reply),
+        ];
+    }
+
+    /**
+     * Returns recent decrypted audit log entries for the authenticated user.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getAgentAuditLog(int $userId, int $limit = 50): array
+    {
+        if ($this->agentAuditRepository === null) {
+            return [];
+        }
+
+        return $this->agentAuditRepository->findRecentForUser($userId, $limit);
+    }
+
+    /**
      * @param array<string, mixed> $chat
      * @return array{0: string, 1: AiClientInterface, 2: string}
      */
@@ -314,6 +395,9 @@ final readonly class ChatService
         }
         if ($reply->tools !== []) {
             $assistantMessage['tools'] = $reply->tools;
+        }
+        if ($reply->pendingApproval !== null) {
+            $assistantMessage['pending_approval'] = $reply->pendingApproval;
         }
         $assistantMessage['usage'] = $this->normalizeUsage($reply);
 

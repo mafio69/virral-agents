@@ -142,6 +142,34 @@ CREATE TABLE IF NOT EXISTS ai_models (
     updated_at TEXT NOT NULL,
     deleted_at TEXT DEFAULT NULL
 );
+CREATE TABLE IF NOT EXISTS agent_pending_approvals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    chat_id INTEGER NOT NULL DEFAULT 0,
+    tool_name TEXT NOT NULL,
+    risk TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting_approval', 'allowed', 'denied', 'expired', 'failed')),
+    arguments_json TEXT NOT NULL,
+    state_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    resolved_at TEXT DEFAULT NULL
+);
+CREATE INDEX IF NOT EXISTS agent_pending_approvals_user_status ON agent_pending_approvals (user_id, status, created_at);
+CREATE TABLE IF NOT EXISTS agent_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    chat_id INTEGER NOT NULL DEFAULT 0,
+    tool_name TEXT NOT NULL,
+    risk TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('auto', 'allow', 'deny', 'blocked')),
+    status TEXT NOT NULL,
+    arguments_json TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'chat',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS agent_audit_log_user_created ON agent_audit_log (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS agent_audit_log_write_day ON agent_audit_log (risk, decision, status, created_at);
 SQL;
 
         $this->pdo->exec($sql);

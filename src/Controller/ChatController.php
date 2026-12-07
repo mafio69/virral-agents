@@ -77,6 +77,26 @@ final readonly class ChatController
         return JsonResponder::respond($response, $result, 201);
     }
 
+    public function decideAgentApproval(ServerRequestInterface $request, ResponseInterface $response, int $id): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $data = (array)$request->getParsedBody();
+        $decision = is_string($data['decision'] ?? null) ? $data['decision'] : '';
+        $result = $this->chatService->decideAgentApproval($id, $userId, $decision);
+
+        return JsonResponder::respond($response, $result);
+    }
+
+    public function agentAudit(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $query = $request->getQueryParams();
+        $limit = isset($query['limit']) && is_numeric($query['limit']) ? (int)$query['limit'] : 50;
+        $entries = $this->chatService->getAgentAuditLog($userId, $limit);
+
+        return JsonResponder::respond($response, ['entries' => $entries]);
+    }
+
     public function listConnections(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         return JsonResponder::respond($response, $this->modelCatalog->getConnections());

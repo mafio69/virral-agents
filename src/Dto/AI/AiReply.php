@@ -9,6 +9,7 @@ final readonly class AiReply
     /**
      * @param list<string> $images
      * @param list<array{name: string, status: string}> $tools
+     * @param array<string, mixed>|null $pendingApproval
      */
     public function __construct(
         public string $text,
@@ -19,6 +20,7 @@ final readonly class AiReply
         public ?array $usage = null,
         public ?array $traceExtra = null,
         public array $tools = [],
+        public ?array $pendingApproval = null,
     ) {
     }
 }

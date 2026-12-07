@@ -23,11 +23,13 @@ final readonly class ChatReplyGenerator implements ChatReplyGeneratorInterface
     ) {
     }
 
-    public function generate(AiClientInterface $client, array $messages, string $model, SearchOptions $search): AiReply
+    public function generate(AiClientInterface $client, array $messages, string $model, SearchOptions $search, ?ToolContext $toolContext = null): AiReply
     {
         if ($search->engine === 'off') {
-            if ($this->agentRunner !== null && $this->agentRunner->hasReadTools() && $client instanceof AgentToolClientInterface) {
-                return $this->agentRunner->runReadLoop($client, $messages, $model, new ToolContext(userId: 0));
+            if ($this->agentRunner !== null && $this->agentRunner->hasInteractiveTools() && $client instanceof AgentToolClientInterface) {
+                $context = $toolContext ?? new ToolContext(userId: 0);
+
+                return $this->agentRunner->run($client, $messages, $model, $context);
             }
             return $this->reply($client, $messages, $model);
         }

@@ -163,4 +163,22 @@ export class ChatApi {
         }
         return data;
     }
+
+    async decideAgentApproval(approvalId, decision) {
+        const id = this.chatId(approvalId);
+        const data = await this.request('POST', '/agent/approvals/' + id + '/decision', { decision });
+        if (!data || !data.message || typeof data.message.content !== 'string') {
+            throw new ChatApiError('Nieprawidłowa odpowiedź decyzji agenta.', 0, 'invalid_app_response');
+        }
+        return data;
+    }
+
+    async getAgentAudit(limit = 50) {
+        const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 50;
+        const data = await this.request('GET', '/agent/audit?limit=' + safeLimit);
+        if (!data || !Array.isArray(data.entries)) {
+            throw new ChatApiError('Nieprawidłowy dziennik akcji agenta.', 0, 'invalid_app_response');
+        }
+        return data.entries;
+    }
 }

@@ -1,6 +1,6 @@
 import { ChatPreferences } from './chat-preferences.js?v=20261013-6';
 import { enhanceModelPicker } from './chat-model-picker.js?v=20261015-picker';
-import { ChatApi } from './chat-api.js?v=20261122-compact-modal';
+import { ChatApi } from './chat-api.js?v=20261208-agent-approval';
 import { ChatController, handleComposerKey } from './chat-controller.js?v=20261122-smart-ux';
 import { mountSearchDog } from './chat-search-dog.js?v=20261016-sniffing';
 import { ResearchModal } from './chat-research-modal.js?v=20261122-compact-modal';
@@ -9,7 +9,7 @@ import { SearchFilters } from './chat-search-filters.js?v=20261102-filters';
 import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
-import { appendMessageTools } from './chat-tools.js?v=20261206-agent-tools';
+import { appendMessageTools, createApprovalCard, renderAuditEntries } from './chat-tools.js?v=20261208-agent-approval';
 
 let preparingImage = false;
 let researchPanel;
@@ -120,6 +120,12 @@ function messageNode(message) {
             }
         });
         actions.append(copy);
+        if (message.pending_approval) {
+            const card = createApprovalCard(message.pending_approval, handleApprovalDecision);
+            if (card) {
+                body.append(card);
+            }
+        }
         body.append(actions);
         article.append(avatar);
     }
@@ -172,6 +178,10 @@ function render(state) {
     const searchToggle = byId('search-toggle');
     if (searchToggle) {
         searchToggle.disabled = blocked;
+    }
+    const auditOpen = byId('agent-audit-open');
+    if (auditOpen) {
+        auditOpen.disabled = state.authenticated !== true || state.loading;
     }
 
     const statusText = state.busy ? state.searchActivity === 'searching' ? 'Szukam źródeł i przygotowuję odpowiedź…' : 'Model przygotowuje odpowiedź…'
@@ -291,6 +301,14 @@ function render(state) {
         const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
         const changedChat = renderedMessages !== state.messages;
         thread.replaceChildren(...state.messages.map(messageNode));
+        const activePending = state.activeChat?.pendingApproval;
+        if (activePending && activePending.status === 'waiting_approval'
+            && !state.messages.some(item => item.pending_approval?.id === activePending.id)) {
+            const card = createApprovalCard(activePending, handleApprovalDecision);
+            if (card) {
+                thread.append(card);
+            }
+        }
         if (state.pendingMessage) {
             thread.append(messageNode(state.pendingMessage));
         }
@@ -580,3 +598,54 @@ byId('image-file').addEventListener('change', async event => {
         render(controller.state);
     }
 });
+
+async function handleApprovalDecision(approvalId, decision) {
+    const result = await controller.api.decideAgentApproval(approvalId, decision);
+    const updatedMessages = controller.state.messages.map(item => (
+        item.pending_approval?.id === approvalId
+            ? { ...item, pending_approval: { ...item.pending_approval, status: decision === 'allow' ? 'allowed' : 'denied' } }
+            : item
+    ));
+    const nextChat = controller.state.activeChat
+        ? { ...controller.state.activeChat, pendingApproval: null }
+        : null;
+    controller.update({
+        activeChat: nextChat,
+        messages: [...updatedMessages, result.message],
+        error: '',
+    });
+}
+
+const auditDialog = byId('agent-audit-dialog');
+const auditBody = byId('agent-audit-body');
+const auditOpenButton = byId('agent-audit-open');
+const auditCloseButton = byId('agent-audit-close');
+const auditRefreshButton = byId('agent-audit-refresh');
+
+async function loadAgentAudit() {
+    if (!auditBody) {
+        return;
+    }
+    auditBody.replaceChildren(element('p', 'audit-empty', 'Wczytywanie dziennika akcji…'));
+    try {
+        const entries = await controller.api.getAgentAudit(50);
+        renderAuditEntries(auditBody, entries);
+    } catch (error) {
+        auditBody.replaceChildren(element('p', 'audit-empty', error?.message || 'Nie udało się wczytać dziennika akcji.'));
+    }
+}
+
+if (auditOpenButton && auditDialog) {
+    auditOpenButton.addEventListener('click', () => {
+        if (!auditDialog.open) {
+            auditDialog.showModal();
+        }
+        void loadAgentAudit();
+    });
+}
+if (auditCloseButton && auditDialog) {
+    auditCloseButton.addEventListener('click', () => auditDialog.close());
+}
+if (auditRefreshButton) {
+    auditRefreshButton.addEventListener('click', () => { void loadAgentAudit(); });
+}

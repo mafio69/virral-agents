@@ -64,6 +64,10 @@ return function (App $app) {
             $group->post('/chats/{id}/messages/{messageId}/retry', [ChatController::class, 'retryMessage']);
             $group->post('/chats/{id}/messages/{messageId}/continue', [ChatController::class, 'continueMessage']);
 
+            // Agent approvals and audit log
+            $group->post('/agent/approvals/{id}/decision', [ChatController::class, 'decideAgentApproval']);
+            $group->get('/agent/audit', [ChatController::class, 'agentAudit']);
+
             // Research and diagnostics
             $group->get('/search/status', [ChatController::class, 'searchStatus']);
             $group->get('/research', [ChatController::class, 'researchState']);

@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AI;
 
+use App\Dto\Agent\AgentModelReply;
+use App\Dto\Agent\ToolCall;
+use App\Dto\Agent\ToolResult;
 use App\Exception\AiConnectionException;
+use App\Infrastructure\Tools\ToolRegistry;
 
-final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterface
+final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterface, AgentToolClientInterface
 {
     private ?array $models = null;
 
@@ -60,6 +64,80 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
     public function generateWebReply(array $messages, string $model): \App\Dto\AI\AiReply
     {
         return $this->reply($messages, $model, true);
+    }
+
+    public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+    {
+        $hasTools = !$tools->isEmpty();
+        $input = [];
+        foreach ($messages as $message) {
+            $role = $message['role'] ?? null;
+            if ($role === 'assistant_tool_call' && ($message['call'] ?? null) instanceof ToolCall) {
+                $call = $message['call'];
+                $input[] = [
+                    'type' => 'function_call',
+                    'call_id' => $call->callId,
+                    'name' => $call->name,
+                    'arguments' => (string) json_encode(
+                        $call->arguments === [] ? (object) [] : $call->arguments,
+                        JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                    ),
+                ];
+                continue;
+            }
+            if ($role === 'tool_result' && ($message['result'] ?? null) instanceof ToolResult) {
+                $result = $message['result'];
+                $input[] = [
+                    'type' => 'function_call_output',
+                    'call_id' => $result->callId,
+                    'output' => $result->outputJson(),
+                ];
+                continue;
+            }
+            $content = $message['content'];
+            if (is_array($content)) {
+                $content = array_map(static fn (array $part): array => match ($part['type']) {
+                    'text' => ['type' => 'input_text', 'text' => $part['text']],
+                    'image_url' => ['type' => 'input_image', 'image_url' => $part['image_url']['url']],
+                    default => throw new AiConnectionException('invalid_response'),
+                }, $content);
+            }
+            $input[] = ['role' => $role, 'content' => $content];
+        }
+        $body = $this->transport->request('POST', 'responses', [
+            'model' => $model,
+            'input' => $input,
+            'store' => false,
+            'max_output_tokens' => 8192,
+            ...($hasTools ? ['tools' => $tools->responses(), 'parallel_tool_calls' => false] : []),
+        ]);
+        if (isset($body['error'])) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $usage = is_array($body['usage'] ?? null) ? $body['usage'] : null;
+        $text = [];
+        foreach ($body['output'] ?? [] as $item) {
+            if ($hasTools && ($item['type'] ?? '') === 'function_call') {
+                return new AgentModelReply(
+                    toolCall: ToolCallParser::parse($tools, $item['call_id'] ?? $item['id'] ?? null, $item['name'] ?? null, $item['arguments'] ?? null),
+                    usage: $usage,
+                );
+            }
+            if (($item['type'] ?? '') !== 'message') {
+                continue;
+            }
+            foreach ($item['content'] ?? [] as $part) {
+                if (($part['type'] ?? '') === 'output_text' && is_string($part['text'] ?? null)) {
+                    $text[] = $part['text'];
+                }
+            }
+        }
+        $result = implode("\n", $text);
+        if (trim($result) === '') {
+            throw new AiConnectionException('invalid_response');
+        }
+
+        return new AgentModelReply(text: $result, usage: $usage);
     }
 
     private function reply(array $messages, ?string $model, bool $web): \App\Dto\AI\AiReply

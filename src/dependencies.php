@@ -195,8 +195,37 @@ return function (ContainerBuilder $containerBuilder) {
             $search = $c->get('settings')['search'];
             return new \App\Infrastructure\Search\McpSearchClient($search['mcp_url'], token: $search['mcp_token'] ?? '');
         },
+        \App\Infrastructure\Tools\TodoistFindTasksTool::class => function (ContainerInterface $c) {
+            $key = $c->get('settings')['todoist']['key'] ?? '';
+            return new \App\Infrastructure\Tools\TodoistFindTasksTool($key);
+        },
+        \App\Infrastructure\Tools\ToolRegistry::class => function (ContainerInterface $c) {
+            $tools = [
+                new \App\Infrastructure\Tools\WebSearchTool(),
+                new \App\Infrastructure\Tools\WebFetchTool(),
+            ];
+            $todoist = $c->get(\App\Infrastructure\Tools\TodoistFindTasksTool::class);
+            if ($todoist->isConfigured()) {
+                $tools[] = $todoist;
+            }
+            return new \App\Infrastructure\Tools\ToolRegistry($tools);
+        },
+        \App\Service\AgentRunner::class => function (ContainerInterface $c) {
+            $agent = $c->get('settings')['agent'] ?? [];
+            return new \App\Service\AgentRunner(
+                registry: $c->get(\App\Infrastructure\Tools\ToolRegistry::class),
+                maxIterations: (int) ($agent['max_iterations'] ?? \App\Service\AgentRunner::DEFAULT_MAX_ITERATIONS),
+                dailyTokenBudget: (int) ($agent['daily_token_budget'] ?? \App\Service\AgentRunner::DEFAULT_DAILY_TOKEN_BUDGET),
+                usageRepository: $c->get(\App\Repository\ChatUsageRepository::class),
+                logger: $c->get(LoggerInterface::class),
+            );
+        },
         \App\Service\ChatReplyGeneratorInterface::class => function (ContainerInterface $c) {
-            return new \App\Service\ChatReplyGenerator($c->get(\App\Infrastructure\Search\SearchClientInterface::class), $c->get(LoggerInterface::class));
+            return new \App\Service\ChatReplyGenerator(
+                $c->get(\App\Infrastructure\Search\SearchClientInterface::class),
+                $c->get(LoggerInterface::class),
+                $c->get(\App\Service\AgentRunner::class),
+            );
         },
         \App\Service\SearchDiagnosticsInterface::class => function (ContainerInterface $c) {
             return new \App\Service\SearchDiagnostics($c->get(\App\Infrastructure\Search\SearchClientInterface::class), $c->get('settings')['search']['mcp_url']);

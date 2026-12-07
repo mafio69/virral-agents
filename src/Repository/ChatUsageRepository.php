@@ -77,4 +77,16 @@ final readonly class ChatUsageRepository
 
         return $result;
     }
+
+    /** Total prompt + completion tokens recorded on the given calendar day (YYYY-MM-DD). */
+    public function sumTokensToday(?string $date = null): int
+    {
+        $dayPrefix = ($date ?? date('Y-m-d')).'%';
+        $stmt = $this->pdo->prepare(
+            'SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM chat_usage WHERE created_at LIKE :day_prefix'
+        );
+        $stmt->execute(['day_prefix' => $dayPrefix]);
+
+        return (int) $stmt->fetchColumn();
+    }
 }

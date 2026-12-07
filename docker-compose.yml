@@ -38,6 +38,7 @@ services:
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
       MAIL_DSN: ${MAIL_DSN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TODOIST_API_KEY: ${TODOIST_API_KEY:-}
     networks:
       - default
       - ai

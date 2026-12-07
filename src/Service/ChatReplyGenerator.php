@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Dto\Agent\ToolContext;
 use App\Dto\AI\AiReply;
 use App\Dto\Chat\SearchOptions;
 use App\Dto\Chat\SearchQueryBuilder;
+use App\Infrastructure\AI\AgentToolClientInterface;
 use App\Infrastructure\AI\AiClientInterface;
 use App\Infrastructure\AI\MultimodalClientInterface;
 use App\Infrastructure\Search\SearchClientInterface;
@@ -14,13 +16,19 @@ use App\Infrastructure\Search\SearchException;
 
 final readonly class ChatReplyGenerator implements ChatReplyGeneratorInterface
 {
-    public function __construct(private ?SearchClientInterface $searchClient = null, private ?\Psr\Log\LoggerInterface $logger = null)
-    {
+    public function __construct(
+        private ?SearchClientInterface $searchClient = null,
+        private ?\Psr\Log\LoggerInterface $logger = null,
+        private ?AgentRunner $agentRunner = null,
+    ) {
     }
 
     public function generate(AiClientInterface $client, array $messages, string $model, SearchOptions $search): AiReply
     {
         if ($search->engine === 'off') {
+            if ($this->agentRunner !== null && $this->agentRunner->hasReadTools() && $client instanceof AgentToolClientInterface) {
+                return $this->agentRunner->runReadLoop($client, $messages, $model, new ToolContext(userId: 0));
+            }
             return $this->reply($client, $messages, $model);
         }
 

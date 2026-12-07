@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AI;
 
+use App\Dto\Agent\AgentModelReply;
 use App\Dto\AI\AiReply;
 use App\Exception\AiConnectionException;
+use App\Infrastructure\Tools\ToolRegistry;
 
 /** OpenAI-compatible Chat Completions routed by OpenRouter to upstream model providers. */
-final class OpenRouterProvider implements ChatProviderInterface, WebToolClientInterface
+final class OpenRouterProvider implements ChatProviderInterface, WebToolClientInterface, AgentToolClientInterface
 {
     public const BASE_URI = 'https://openrouter.ai/api/v1/';
     public const MAX_TOKENS = 8192;
@@ -83,6 +85,48 @@ final class OpenRouterProvider implements ChatProviderInterface, WebToolClientIn
         return $this->reply($messages, $model, $this->supportsTools($model));
     }
 
+    public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+    {
+        $hasTools = !$tools->isEmpty() && $this->supportsTools($model);
+        $body = $this->transport->request('POST', 'chat/completions', [
+            'model' => $model,
+            'messages' => $this->normalizeMessages(ToolCallParser::toOpenAiChatMessages($messages)),
+            'max_tokens' => self::MAX_TOKENS,
+            'provider' => ['data_collection' => 'deny'],
+            ...($hasTools ? ['tools' => $tools->compat(), 'parallel_tool_calls' => false] : []),
+        ]);
+        if (isset($body['error'])) {
+            $code = is_array($body['error']) ? (int) ($body['error']['code'] ?? 0) : 0;
+            throw new AiConnectionException(match ($code) {
+                401, 403 => 'provider_auth',
+                404 => 'model_unavailable',
+                402, 429 => 'provider_limit',
+                408, 504 => 'provider_timeout',
+                502, 503 => 'connection_failed',
+                default => 'invalid_response',
+            });
+        }
+        $message = $body['choices'][0]['message'] ?? null;
+        if (!is_array($message)) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $usage = is_array($body['usage'] ?? null) ? $body['usage'] : null;
+        $firstCall = $message['tool_calls'][0] ?? null;
+        if ($hasTools && is_array($firstCall) && is_array($firstCall['function'] ?? null)) {
+            $function = $firstCall['function'];
+            return new AgentModelReply(
+                toolCall: ToolCallParser::parse($tools, $firstCall['id'] ?? null, $function['name'] ?? null, $function['arguments'] ?? null),
+                usage: $usage,
+            );
+        }
+        $text = $message['content'] ?? null;
+        if (!is_string($text) || trim($text) === '') {
+            throw new AiConnectionException('invalid_response');
+        }
+
+        return new AgentModelReply(text: $text, usage: $usage);
+    }
+
     private function supportsTools(string $model): bool
     {
         foreach ($this->listModels() as $entry) {
@@ -143,7 +187,11 @@ final class OpenRouterProvider implements ChatProviderInterface, WebToolClientIn
                 continue;
             }
             $lastIndex = count($normalized) - 1;
-            if ($lastIndex >= 0 && ($normalized[$lastIndex]['role'] ?? null) === $role) {
+            if ($lastIndex >= 0
+                && ($normalized[$lastIndex]['role'] ?? null) === $role
+                && in_array($role, ['system', 'developer', 'user', 'assistant'], true)
+                && !isset($normalized[$lastIndex]['tool_calls'])
+                && !isset($message['tool_calls'])) {
                 $normalized[$lastIndex]['content'] = $this->mergeContent($normalized[$lastIndex]['content'], $message['content']);
                 continue;
             }

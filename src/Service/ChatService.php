@@ -312,6 +312,9 @@ final readonly class ChatService
         if ($reply->search !== null) {
             $assistantMessage['search'] = $reply->search;
         }
+        if ($reply->tools !== []) {
+            $assistantMessage['tools'] = $reply->tools;
+        }
         $assistantMessage['usage'] = $this->normalizeUsage($reply);
 
         return $assistantMessage;

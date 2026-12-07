@@ -9,6 +9,7 @@ import { SearchFilters } from './chat-search-filters.js?v=20261102-filters';
 import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
+import { appendMessageTools } from './chat-tools.js?v=20261206-agent-tools';
 
 let preparingImage = false;
 let researchPanel;
@@ -105,6 +106,7 @@ function messageNode(message) {
         const avatar = element('div', 'avatar');
         avatar.append(icon('i-mark'));
         const actions = element('div', 'msg-actions');
+        appendMessageTools(actions, message);
         appendMessageUsage(actions, message);
         const copy = element('button', 'btn-ghost', 'Kopiuj');
         copy.type = 'button';

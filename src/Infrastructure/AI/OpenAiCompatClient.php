@@ -93,17 +93,27 @@ final readonly class OpenAiCompatClient implements MultimodalClientInterface, To
     public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
     {
         $hasTools = !$tools->isEmpty();
-        $payload = [
+        $basePayload = [
             'model' => $model !== '' ? $model : $this->defaultModel,
             'messages' => ToolCallParser::toOpenAiChatMessages($messages),
             'max_tokens' => $this->maxTokens,
         ];
+        $payload = $basePayload;
         if ($hasTools) {
             $payload['tools'] = $tools->compat();
             $payload['tool_choice'] = 'auto';
-            $payload['parallel_tool_calls'] = false;
         }
-        $body = $this->decode($this->request('POST', 'chat/completions', $payload));
+        try {
+            $body = $this->decode($this->request('POST', 'chat/completions', $payload));
+        } catch (AiConnectionException $error) {
+            if (!$hasTools || $error->reason !== 'connection_failed') {
+                throw $error;
+            }
+            // Some OpenAI-compatible models (e.g. OVH Mistral/Qwen variants) reject the tools schema with 400.
+            // Fall back to a plain chat completion without tools so normal conversation always works.
+            $hasTools = false;
+            $body = $this->decode($this->request('POST', 'chat/completions', $basePayload));
+        }
         $message = $this->extractAssistantMessage($body);
         $usage = $this->extractUsage($body);
         $firstCall = $message['tool_calls'][0] ?? null;

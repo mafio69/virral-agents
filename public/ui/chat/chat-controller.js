@@ -56,7 +56,7 @@ export class ChatController {
                 error: error.status === 401 ? '' : 'Nie udało się wczytać historii rozmów.',
             });
         });
-        const connections = this.api.listConnections().then(async items => {
+        const connections = (this.chatMode === 'agent' ? this.api.listConnections('agent') : this.api.listConnections()).then(async items => {
             const prepared = items.filter(item => typeof item.id === 'string' && typeof item.name === 'string');
             this.update({ connections: prepared });
             const selected = this.preferredConnection(prepared);

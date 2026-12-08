@@ -35,12 +35,16 @@ final readonly class ChatService
         private readonly ?AgentRunner $agentRunner = null,
         private readonly ?\App\Repository\AgentApprovalRepository $agentApprovalRepository = null,
         private readonly ?\App\Repository\AgentAuditRepository $agentAuditRepository = null,
+        private readonly array $agentAllowedProviders = ['anthropic', 'google'],
     ) {
     }
 
     public function createChat(CreateChatInput $input): ChatResult
     {
         $model = $this->resolveModel($input->model);
+        if ($input->mode === 'agent') {
+            $this->assertAgentProviderAllowed($model);
+        }
         if ($this->usesRegistry($model)) {
             $this->modelRegistry->resolve($model);
         }
@@ -202,6 +206,9 @@ final readonly class ChatService
         // Add assistant message
         try {
             $isAgentChat = (($chat['mode'] ?? 'chat') === 'agent');
+            if ($isAgentChat) {
+                $this->assertAgentProviderAllowed($selector);
+            }
             if ($input->research) {
                 $reply = $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
             } elseif ($this->replyGenerator instanceof ChatReplyGenerator) {
@@ -351,6 +358,26 @@ final readonly class ChatService
         }
 
         return $this->agentAuditRepository->findRecentForUser($userId, $limit);
+    }
+
+    /** @return list<string> */
+    public function getAgentAllowedProviders(): array
+    {
+        return array_values(array_map(
+            static fn (string $provider): string => strtolower(trim($provider)),
+            $this->agentAllowedProviders,
+        ));
+    }
+
+    private function assertAgentProviderAllowed(string $modelSelector): void
+    {
+        $provider = str_contains($modelSelector, ':')
+            ? strtolower(trim(explode(':', $modelSelector, 2)[0]))
+            : 'ovh';
+
+        if (!in_array($provider, $this->getAgentAllowedProviders(), true)) {
+            throw new ValidationException('W zakładce Moi Agenci dozwolone są wyłącznie modele Claude (Anthropic) i Google (Gemini).');
+        }
     }
 
     /**

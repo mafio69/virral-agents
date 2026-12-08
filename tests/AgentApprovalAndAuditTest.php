@@ -331,6 +331,44 @@ final class AgentApprovalAndAuditTest extends TestCase
         self::assertSame('Odpowiedź agenta z narzędziami.', $agentReply->text);
     }
 
+    public function testAgentModeAllowsOnlyClaudeAndGoogleProviders(): void
+    {
+        $chatRepo = new \App\Repository\ChatRepository($this->pdo, $this->cipher);
+        $ovh = new \App\Infrastructure\AI\OvhAiClient('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1', 'fake-token', 'Qwen3.6-27B');
+        $registry = $this->createMock(\App\Infrastructure\AI\ChatModelRegistryInterface::class);
+        $replyGen = $this->createMock(\App\Service\ChatReplyGeneratorInterface::class);
+        $catalog = $this->createMock(\App\Service\ModelCatalogInterface::class);
+        $research = $this->createMock(\App\Service\ResearchServiceInterface::class);
+        $researchReply = $this->createMock(\App\Service\ResearchReplyGeneratorInterface::class);
+
+        $service = new \App\Service\ChatService(
+            chatRepository: $chatRepo,
+            ovhAiClient: $ovh,
+            logger: new \Psr\Log\NullLogger(),
+            modelRegistry: $registry,
+            replyGenerator: $replyGen,
+            imageValidator: new \App\Service\ChatImageValidator(),
+            modelCatalog: $catalog,
+            research: $research,
+            researchReply: $researchReply,
+            agentAllowedProviders: ['anthropic', 'google'],
+        );
+
+        // Allowed in agent mode: Google and Anthropic
+        $googleChat = $service->createChat(new \App\Dto\Chat\CreateChatInput(1, 'Agent Google', 'google:gemini-2.5-flash', 'agent'));
+        self::assertSame('agent', $googleChat->mode);
+        $claudeChat = $service->createChat(new \App\Dto\Chat\CreateChatInput(1, 'Agent Claude', 'anthropic:claude-sonnet-4-5', 'agent'));
+        self::assertSame('agent', $claudeChat->mode);
+
+        // Normal chat still allows DeepSeek
+        $normalDeepseek = $service->createChat(new \App\Dto\Chat\CreateChatInput(1, 'Zwykły DeepSeek', 'deepseek:deepseek-flash', 'chat'));
+        self::assertSame('chat', $normalDeepseek->mode);
+
+        // Disallowed in agent mode: DeepSeek
+        $this->expectException(\App\Exception\ValidationException::class);
+        $service->createChat(new \App\Dto\Chat\CreateChatInput(1, 'Agent DeepSeek', 'deepseek:deepseek-flash', 'agent'));
+    }
+
     private function fakeTool(string $name, ToolRisk $risk, bool $untrusted, callable $fn): AgentToolInterface
     {
         return new class ($name, $risk, $untrusted, $fn) implements AgentToolInterface {

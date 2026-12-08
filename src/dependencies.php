@@ -192,6 +192,9 @@ return function (ContainerBuilder $containerBuilder) {
                 agentRunner: $c->get(\App\Service\AgentRunner::class),
                 agentApprovalRepository: $c->get(\App\Repository\AgentApprovalRepository::class),
                 agentAuditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
+                agentAllowedProviders: is_array($c->get('settings')['agent']['allowed_providers'] ?? null)
+                    ? array_values($c->get('settings')['agent']['allowed_providers'])
+                    : ['anthropic', 'google'],
             );
         },
         \App\Infrastructure\Search\SearchClientInterface::class => function (ContainerInterface $c) {

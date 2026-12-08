@@ -79,8 +79,9 @@ export class ChatApi {
         return chats;
     }
 
-    async listConnections() {
-        const connections = await this.request('GET', '/ai-connections');
+    async listConnections(mode = '') {
+        const suffix = mode === 'agent' ? '?mode=agent' : '';
+        const connections = await this.request('GET', '/ai-connections' + suffix);
         if (!Array.isArray(connections)) {
             throw new ChatApiError('Nieprawidłowa lista połączeń.');
         }

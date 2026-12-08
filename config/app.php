@@ -33,6 +33,8 @@ return [
         'daily_write_limit' => 15,
         'approval_timeout_seconds' => 600,
         'cli_lock_file' => dirname(__DIR__).'/var/cache/agent-run.lock',
+        // W zakładce Moi Agenci (/agents) dopuszczamy wyłącznie Claude (Anthropic) i Google (Gemini).
+        'allowed_providers' => ['anthropic', 'google'],
         // Nazwane zadania uruchamiane przez php bin/agent-run.php <nazwa> (np. z crona).
         'tasks' => [
             'daily_brief' => [

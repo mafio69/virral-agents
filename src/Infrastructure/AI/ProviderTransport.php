@@ -13,7 +13,10 @@ use GuzzleHttp\Exception\RequestException;
 
 final readonly class ProviderTransport
 {
+    private const DEFAULT_TRANSIENT_RETRIES = 2;
+
     private ClientInterface $http;
+    private int $maxTransientRetries;
 
     public function __construct(
         string $baseUri,
@@ -22,8 +25,11 @@ final readonly class ProviderTransport
         private string $authPrefix = 'Bearer ',
         private array $headers = [],
         ?ClientInterface $http = null,
+        ?int $maxTransientRetries = null,
+        private int $retryDelayMs = 1000,
     ) {
         $this->http = $http ?? new Client(['base_uri' => $baseUri, 'connect_timeout' => 10]);
+        $this->maxTransientRetries = max(0, $maxTransientRetries ?? ($http === null ? self::DEFAULT_TRANSIENT_RETRIES : 0));
     }
 
     public function isConfigured(): bool
@@ -36,22 +42,46 @@ final readonly class ProviderTransport
         if (!$this->isConfigured()) {
             throw new AiConnectionException('missing_configuration');
         }
-        try {
-            $response = $this->http->request($method, $path, [
-                'headers' => [...$this->headers, 'Accept' => 'application/json', $this->authHeader => $this->authPrefix.$this->apiKey],
-                'allow_redirects' => false, 'timeout' => $method === 'GET' ? 30 : 300,
-                'stream' => true, 'query' => $query,
-                ...($payload !== null ? ['json' => $payload] : []),
-            ]);
-        } catch (RequestException $error) {
-            throw new AiConnectionException($this->isTimeout($error->getHandlerContext()) ? 'provider_timeout' : $this->reason($error->getResponse()?->getStatusCode() ?? 0));
-        } catch (ConnectException $error) {
-            throw new AiConnectionException($this->isTimeout($error->getHandlerContext()) ? 'provider_timeout' : 'connection_failed');
-        } catch (GuzzleException) {
-            throw new AiConnectionException('connection_failed');
+
+        $response = null;
+        for ($attempt = 0; $attempt <= $this->maxTransientRetries; $attempt++) {
+            try {
+                $response = $this->http->request($method, $path, [
+                    'headers' => [...$this->headers, 'Accept' => 'application/json', $this->authHeader => $this->authPrefix.$this->apiKey],
+                    'allow_redirects' => false,
+                    'timeout' => $method === 'GET' ? 30 : 300,
+                    'stream' => true,
+                    'query' => $query,
+                    ...($payload !== null ? ['json' => $payload] : []),
+                ]);
+            } catch (RequestException $error) {
+                $status = $error->getResponse()?->getStatusCode() ?? 0;
+                if ($this->isTransientStatus($status) && $attempt < $this->maxTransientRetries) {
+                    $this->sleepBeforeRetry();
+                    continue;
+                }
+                throw new AiConnectionException($this->isTimeout($error->getHandlerContext()) ? 'provider_timeout' : $this->reason($status));
+            } catch (ConnectException $error) {
+                throw new AiConnectionException($this->isTimeout($error->getHandlerContext()) ? 'provider_timeout' : 'connection_failed');
+            } catch (GuzzleException) {
+                throw new AiConnectionException('connection_failed');
+            }
+
+            $status = $response->getStatusCode();
+            if ($this->isTransientStatus($status) && $attempt < $this->maxTransientRetries) {
+                $response->getBody()->close();
+                $this->sleepBeforeRetry();
+                continue;
+            }
+            if ($status < 200 || $status >= 300) {
+                $response->getBody()->close();
+                throw new AiConnectionException($this->reason($status));
+            }
+            break;
         }
-        if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
-            throw new AiConnectionException($this->reason($response->getStatusCode()));
+
+        if ($response === null) {
+            throw new AiConnectionException('connection_failed');
         }
         $stream = $response->getBody();
         try {
@@ -83,6 +113,18 @@ final readonly class ProviderTransport
             408, 504 => 'provider_timeout',
             default => 'connection_failed',
         };
+    }
+
+    private function isTransientStatus(int $status): bool
+    {
+        return $status === 502 || $status === 503;
+    }
+
+    private function sleepBeforeRetry(): void
+    {
+        if ($this->retryDelayMs > 0) {
+            usleep($this->retryDelayMs * 1000);
+        }
     }
 
     private function isTimeout(array $handlerContext): bool

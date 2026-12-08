@@ -341,4 +341,23 @@ final class CalendarAndMailToolsTest extends TestCase
         self::assertSame('Napisz teraz podsumowanie po polsku.', $payload['contents'][2]['parts'][1]['text']);
         self::assertArrayNotHasKey('tools', $payload);
     }
+
+    public function testProviderTransportRetriesTransient503AndSucceedsOnNextAttempt(): void
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(503, ['Content-Type' => 'application/json'], '{"error":"UNAVAILABLE"}'),
+            new Response(502, ['Content-Type' => 'application/json'], '{"error":"BAD_GATEWAY"}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"ok":true}'),
+        ]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $http = new Client(['handler' => $stack, 'http_errors' => false]);
+
+        $transport = new ProviderTransport('https://generativelanguage.googleapis.com/v1beta', 'test-key', 'x-goog-api-key', '', [], $http, maxTransientRetries: 2, retryDelayMs: 0);
+        $body = $transport->request('POST', 'models/gemini-4-hydrogen:generateContent', ['contents' => []]);
+
+        self::assertSame(['ok' => true], $body);
+        self::assertCount(3, $history);
+    }
 }

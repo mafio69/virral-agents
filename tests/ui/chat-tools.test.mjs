@@ -191,3 +191,23 @@ test('sumSessionTokens and renderAgentResources display daily budget, writes and
         'todoist_add_task (WRITE · ASK)',
     ]);
 });
+
+test('createApprovalCard renders Polish Home Assistant labels for ha_call_service', () => {
+    const card = createApprovalCard(
+        {
+            id: 77,
+            tool_name: 'ha_call_service',
+            risk: 'write',
+            status: 'waiting_approval',
+            arguments: { domain: 'light', service: 'turn_on', entity_id: 'light.salon', brightness_pct: 80 },
+        },
+        async () => {},
+        mockDom,
+    );
+
+    assert.ok(card);
+    const dts = card.findAll(el => el.tag === 'dt').map(el => el.textContent);
+    const dds = card.findAll(el => el.tag === 'dd').map(el => el.textContent);
+    assert.deepEqual(dts, ['Domena HA', 'Usługa HA', 'Encja HA', 'Jasność (%)']);
+    assert.deepEqual(dds, ['light', 'turn_on', 'light.salon', '80']);
+});

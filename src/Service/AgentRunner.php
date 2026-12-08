@@ -357,6 +357,26 @@ final readonly class AgentRunner
             }
 
             $tool = $activeTools->get($call->name);
+            if ($tool instanceof \App\Infrastructure\Tools\HomeAssistantCallServiceTool) {
+                $preflight = $tool->preflightCheck($call->arguments);
+                if (!$preflight['allowed']) {
+                    $this->recordAudit(
+                        $context,
+                        $tool->name(),
+                        $tool->risk()->value,
+                        'blocked',
+                        'blocked',
+                        $call->arguments,
+                        ['reason' => $preflight['error'], 'message' => $preflight['message']],
+                    );
+                    return new AiReply(
+                        (string) ($preflight['message'] ?? 'Akcja Home Assistant została zablokowana przez politykę bezpieczeństwa.'),
+                        usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                        tools: $toolEvents,
+                    );
+                }
+            }
+
             $policyDecision = $this->approvalPolicy->evaluate($tool->risk(), $tainted);
 
             if ($policyDecision === ApprovalPolicy::DECISION_BLOCKED_TAINTED) {

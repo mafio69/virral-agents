@@ -59,6 +59,11 @@ return function (ContainerBuilder $containerBuilder) {
         'bot_token' => $sensitiveValue('TELEGRAM_BOT_TOKEN'),
         'chat_id' => $sensitiveValue('TELEGRAM_CHAT_ID'),
     ];
+    $settings['ha'] = [
+        ...($settings['ha'] ?? []),
+        'url' => rtrim($sensitiveValue('HA_URL'), '/'),
+        'token' => $sensitiveValue('HA_TOKEN'),
+    ];
     $settings['ovh_ai']['token'] = $sensitiveValue('OVH_AI_ENDPOINTS_ACCESS_TOKEN');
     $settings['mail']['dsn'] = $sensitiveValue('MAIL_DSN', $settings['mail']['dsn']);
     $trustedProxies = $sensitiveValue('TRUSTED_PROXIES');

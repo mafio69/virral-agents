@@ -41,6 +41,14 @@ return [
             ],
         ],
     ],
+    'ha' => [
+        // Osobne białe listy odczytu i zapisu dla Home Assistant (docs/AGENT-PLAN.md).
+        // Krytyczne domeny (lock.*, alarm_control_panel.*, shell_command.*, bramy w cover.*)
+        // są twardo zablokowane w kodzie PHP niezależnie od tej konfiguracji.
+        'read_entities' => [],
+        'write_services' => [],
+        'write_entities' => [],
+    ],
     'research' => [
         // Nagłówki fetchera stron (E2.2): realistyczny UA omija blokady 403 portali,
         // Accept-Language jak w przeglądarce. Fetch pozostaje bez cookies i bez JS.

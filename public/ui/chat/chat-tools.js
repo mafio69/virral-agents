@@ -56,6 +56,10 @@ const PARAM_LABELS = {
     priority: 'Priorytet',
     filter: 'Filtr',
     limit: 'Limit',
+    domain: 'Domena HA',
+    service: 'Usługa HA',
+    entity_id: 'Encja HA',
+    brightness_pct: 'Jasność (%)',
 };
 
 export function createApprovalCard(approval, onDecide, dom = document) {

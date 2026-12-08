@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -170,4 +171,26 @@ test('prod-start cannot be switched to dev and forwards only known options', () 
         assert.doesNotMatch(result.stdout, /sudo/);
     }
     assert.match(spawnSync('bash', [prodScript, '--help'], { cwd: root, encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } }).stdout, /prod-start\.sh/);
+});
+
+test('dev-start accepts COMPOSE_FILE_PATH directory with trailing slash from .env', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'virral-compose-path-'));
+    try {
+        const searchDir = join(tmp, 'szukaj');
+        mkdirSync(searchDir);
+        const searchFile = join(searchDir, 'docker-compose.yml');
+        writeFileSync(searchFile, 'services: {}\n');
+        const envFile = join(tmp, '.env');
+        writeFileSync(envFile, `COMPOSE_FILE_PATH='${searchDir}/'\n`);
+
+        const result = spawnSync('bash', [script, '--dry-run'], {
+            cwd: root,
+            encoding: 'utf8',
+            env: { PATH: '/usr/bin:/bin', DEV_START_ENV_FILE: envFile },
+        });
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stdout, new RegExp(`docker compose -f ${searchFile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} up -d`));
+    } finally {
+        rmSync(tmp, { recursive: true, force: true });
+    }
 });

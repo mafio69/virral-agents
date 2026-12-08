@@ -89,27 +89,47 @@ if [[ -z "$search_compose_file" ]]; then
     search_compose_file="$(read_env_key "$search_var")"
 fi
 if [[ -z "$search_compose_file" ]]; then
+    search_compose_file="${COMPOSE_FILE_PATH:-}"
+fi
+if [[ -z "$search_compose_file" ]]; then
+    search_compose_file="$(read_env_key 'COMPOSE_FILE_PATH')"
+fi
+if [[ -z "$search_compose_file" ]]; then
     search_compose_file="${SEARCH_COMPOSE_FILE:-}"
 fi
 if [[ -z "$search_compose_file" ]]; then
     search_compose_file="$(read_env_key 'SEARCH_COMPOSE_FILE')"
 fi
 
+resolve_compose_file() {
+    local raw="$1"
+    if [[ -d "$raw" || "$raw" == */ ]]; then
+        printf '%s/docker-compose.yml' "${raw%/}"
+        return 0
+    fi
+    printf '%s' "$raw"
+}
+
+if [[ -n "$search_compose_file" ]]; then
+    search_compose_file="$(resolve_compose_file "$search_compose_file")"
+fi
+
 if [[ -z "$search_compose_file" ]]; then
     if [[ -t 0 ]] && ! "$dry_run"; then
-        printf 'Brak ustawionej zmiennej %s (ani SEARCH_COMPOSE_FILE) dla trybu %s.\n' "$search_var" "$mode" >&2
-        printf 'Podaj pełną ścieżkę do pliku docker-compose.yml wyszukiwarki (szukaj): ' >&2
+        printf 'Brak ustawionej zmiennej COMPOSE_FILE_PATH ani %s dla trybu %s.\n' "$search_var" "$mode" >&2
+        printf 'Podaj ścieżkę do katalogu lub pliku docker-compose.yml wyszukiwarki (szukaj): ' >&2
         read -r entered_path
-        if [[ -z "$entered_path" || ! -f "$entered_path" ]]; then
-            printf 'Błąd: podana ścieżka nie istnieje lub jest pusta: %s\n' "$entered_path" >&2
+        resolved_path="$(resolve_compose_file "$entered_path")"
+        if [[ -z "$entered_path" || ! -f "$resolved_path" ]]; then
+            printf 'Błąd: podana ścieżka nie istnieje lub nie zawiera docker-compose.yml: %s\n' "$entered_path" >&2
             exit 1
         fi
-        search_compose_file="$entered_path"
-        save_env_key "$search_var" "$search_compose_file"
-        printf 'Zapisano %s w %s.\n' "$search_var" "$env_file"
+        search_compose_file="$resolved_path"
+        save_env_key 'COMPOSE_FILE_PATH' "$entered_path"
+        printf 'Zapisano COMPOSE_FILE_PATH w %s.\n' "$env_file"
     else
-        printf 'Błąd: brak ustawionej ścieżki wyszukiwarki (%s lub SEARCH_COMPOSE_FILE) dla trybu %s.\n' "$search_var" "$mode" >&2
-        printf 'Ustaw %s=/ścieżka/do/szukaj/docker-compose.yml w .env (lub w środowisku) i uruchom ponownie.\n' "$search_var" >&2
+        printf 'Błąd: brak ustawionej ścieżki wyszukiwarki (COMPOSE_FILE_PATH lub %s) dla trybu %s.\n' "$search_var" "$mode" >&2
+        printf 'Ustaw COMPOSE_FILE_PATH='\''../szukaj/'\'' w .env (lub w środowisku) i uruchom ponownie.\n' >&2
         exit 1
     fi
 fi

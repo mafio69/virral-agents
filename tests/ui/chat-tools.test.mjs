@@ -326,3 +326,26 @@ test('renderMemoryEntries renders empty state, Polish category badges and edit/d
 
     assert.deepEqual(calls, [['edit', 12], ['delete', 12]]);
 });
+
+test('renderAgentResources shows approximate daily USD cost pill when provided', () => {
+    const bar = new MockElement('div');
+    const perms = new MockElement('div');
+    renderAgentResources(
+        bar,
+        perms,
+        {
+            tokens_today: 50000,
+            daily_token_budget: 200000,
+            writes_today: 0,
+            daily_write_limit: 15,
+            estimated_cost_today_usd: 0.115,
+            tools: [],
+        },
+        1200,
+        mockDom,
+    );
+
+    const pills = bar.findAll(el => el.className === 'agent-res-pill').map(el => el.textContent);
+    assert.equal(pills.length, 4);
+    assert.equal(pills[3], 'Koszt dziś: ~$0.12');
+});

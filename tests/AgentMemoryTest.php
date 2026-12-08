@@ -20,6 +20,7 @@ use App\Repository\AgentApprovalRepository;
 use App\Repository\AgentAuditRepository;
 use App\Repository\AgentBudgetRepository;
 use App\Repository\AgentMemoryRepository;
+use App\Service\AgentCostEstimator;
 use App\Service\AgentRunner;
 use App\Service\ApprovalPolicy;
 use PDO;
@@ -263,5 +264,17 @@ final class AgentMemoryTest extends TestCase
         self::assertSame(250000, $runner->dailyTokenBudget(1));
         self::assertSame(200000, $runner->dailyTokenBudget(2));
         self::assertSame(200000, $runner->dailyTokenBudget(0));
+    }
+
+    public function testCostEstimatorCalculatesApproximateUsdForGeminiAndClaude(): void
+    {
+        $estimator = new AgentCostEstimator();
+        $usd = $estimator->estimateUsd([
+            ['model' => 'google:gemini-4-hydrogen', 'prompt_tokens' => 100000, 'completion_tokens' => 10000],
+            ['model' => 'anthropic:claude-4-sonnet', 'prompt_tokens' => 10000, 'completion_tokens' => 2000],
+            ['model' => 'unknown:local-model', 'prompt_tokens' => 50000, 'completion_tokens' => 5000],
+        ]);
+        // Gemini: 0.1*0.30 + 0.01*2.50 = 0.055; Claude Sonnet: 0.01*3.00 + 0.002*15.00 = 0.060 -> total 0.115
+        self::assertSame(0.115, $usd);
     }
 }

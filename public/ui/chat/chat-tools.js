@@ -294,6 +294,16 @@ export function renderAgentResources(barContainer, permsContainer, resources, se
         writesPill.textContent = `Zapisy dziś: ${writesToday} / ${writeLimit}`;
 
         barContainer.append(sessionPill, budgetPill, meter, writesPill);
+
+        if (Number.isFinite(resources?.estimated_cost_today_usd)) {
+            const cost = Math.max(0, Number(resources.estimated_cost_today_usd));
+            const formatted = cost > 0 && cost < 0.01 ? cost.toFixed(4) : cost.toFixed(2);
+            const costPill = dom.createElement('span');
+            costPill.className = 'agent-res-pill';
+            costPill.textContent = `Koszt dziś: ~$${formatted}`;
+            costPill.title = 'Szacunkowy koszt dzisiejszych zapytań (USD według stawek referencyjnych)';
+            barContainer.append(costPill);
+        }
     }
 
     if (permsContainer) {

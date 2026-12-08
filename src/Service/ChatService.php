@@ -441,9 +441,13 @@ final readonly class ChatService
      */
     public function getAgentResources(int $userId): array
     {
+        $usageByModel = $this->chatUsageRepository?->sumUsageByModelToday() ?? [];
+        $estimatedCost = (new AgentCostEstimator())->estimateUsd($usageByModel);
+
         return [
             'tokens_today' => $this->chatUsageRepository?->sumTokensToday() ?? 0,
             'daily_token_budget' => $this->agentRunner?->dailyTokenBudget($userId) ?? AgentRunner::DEFAULT_DAILY_TOKEN_BUDGET,
+            'estimated_cost_today_usd' => $estimatedCost,
             'writes_today' => $this->agentAuditRepository?->countExecutedWritesToday() ?? 0,
             'daily_write_limit' => $this->agentRunner?->dailyWriteLimit() ?? ApprovalPolicy::DEFAULT_DAILY_WRITE_LIMIT,
             'tools' => $this->agentRunner?->interactiveToolSummaries() ?? [],

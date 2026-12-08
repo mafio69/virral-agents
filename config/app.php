@@ -31,6 +31,15 @@ return [
         'max_iterations' => 6,
         'daily_token_budget' => 150000,
         'daily_write_limit' => 15,
+        'approval_timeout_seconds' => 600,
+        'cli_lock_file' => dirname(__DIR__).'/var/cache/agent-run.lock',
+        // Nazwane zadania uruchamiane przez php bin/agent-run.php <nazwa> (np. z crona).
+        'tasks' => [
+            'daily_brief' => [
+                'prompt' => 'Sprawdź moje zadania na dziś w Todoist i przygotuj krótkie podsumowanie priorytetów.',
+                'model' => 'deepseek:deepseek-flash',
+            ],
+        ],
     ],
     'research' => [
         // Nagłówki fetchera stron (E2.2): realistyczny UA omija blokady 403 portali,

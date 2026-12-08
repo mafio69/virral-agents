@@ -55,6 +55,10 @@ return function (ContainerBuilder $containerBuilder) {
     $settings['todoist'] = [
         'key' => $sensitiveValue('TODOIST_API_KEY'),
     ];
+    $settings['telegram'] = [
+        'bot_token' => $sensitiveValue('TELEGRAM_BOT_TOKEN'),
+        'chat_id' => $sensitiveValue('TELEGRAM_CHAT_ID'),
+    ];
     $settings['ovh_ai']['token'] = $sensitiveValue('OVH_AI_ENDPOINTS_ACCESS_TOKEN');
     $settings['mail']['dsn'] = $sensitiveValue('MAIL_DSN', $settings['mail']['dsn']);
     $trustedProxies = $sensitiveValue('TRUSTED_PROXIES');

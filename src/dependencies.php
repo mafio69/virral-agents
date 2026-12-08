@@ -253,6 +253,25 @@ return function (ContainerBuilder $containerBuilder) {
                 auditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
             );
         },
+        \App\Infrastructure\Approval\TelegramApprovalGateway::class => function (ContainerInterface $c) {
+            $telegram = $c->get('settings')['telegram'] ?? [];
+            return new \App\Infrastructure\Approval\TelegramApprovalGateway(
+                botToken: (string) ($telegram['bot_token'] ?? ''),
+                ownerChatId: (string) ($telegram['chat_id'] ?? ''),
+                logger: $c->get(LoggerInterface::class),
+            );
+        },
+        \App\Infrastructure\Approval\ApprovalGatewayInterface::class => \DI\get(\App\Infrastructure\Approval\TelegramApprovalGateway::class),
+        \App\Service\AgentCliRunner::class => function (ContainerInterface $c) {
+            $agent = $c->get('settings')['agent'] ?? [];
+            return new \App\Service\AgentCliRunner(
+                agentRunner: $c->get(\App\Service\AgentRunner::class),
+                approvalGateway: $c->get(\App\Infrastructure\Approval\ApprovalGatewayInterface::class),
+                lockFilePath: (string) ($agent['cli_lock_file'] ?? (dirname(__DIR__).'/var/cache/agent-run.lock')),
+                approvalTimeoutSeconds: (int) ($agent['approval_timeout_seconds'] ?? \App\Infrastructure\Approval\TelegramApprovalGateway::DEFAULT_TIMEOUT_SECONDS),
+                logger: $c->get(LoggerInterface::class),
+            );
+        },
         \App\Service\ChatReplyGeneratorInterface::class => function (ContainerInterface $c) {
             return new \App\Service\ChatReplyGenerator(
                 $c->get(\App\Infrastructure\Search\SearchClientInterface::class),

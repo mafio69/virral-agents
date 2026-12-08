@@ -29,7 +29,7 @@ return [
     'agent' => [
         // Zatwierdzone limity z docs/AGENT-PLAN.md (2026-12-05).
         'max_iterations' => 6,
-        'daily_token_budget' => 150000,
+        'daily_token_budget' => 200000,
         'daily_write_limit' => 15,
         'approval_timeout_seconds' => 600,
         'cli_lock_file' => dirname(__DIR__).'/var/cache/agent-run.lock',

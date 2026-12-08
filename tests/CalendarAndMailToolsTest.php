@@ -302,7 +302,7 @@ final class CalendarAndMailToolsTest extends TestCase
         self::assertStringContainsString('basic.ics', $result->output['message']);
     }
 
-    public function testGeminiForcesTextModeNoneDuringFinalSynthesisAfterToolHistory(): void
+    public function testGeminiMergesSynthesisUserInstructionIntoToolResultTurn(): void
     {
         $history = [];
         $mock = new MockHandler([
@@ -325,6 +325,7 @@ final class CalendarAndMailToolsTest extends TestCase
                 ['role' => 'user', 'content' => 'Sprawdź mój kalendarz'],
                 ['role' => 'assistant_tool_call', 'call' => new ToolCall('c1', 'calendar_list_events', ['days_ahead' => 7])],
                 ['role' => 'tool_result', 'result' => new ToolResult('c1', 'calendar_list_events', ['count' => 2], true)],
+                ['role' => 'user', 'content' => 'Napisz teraz podsumowanie po polsku.'],
             ],
             tools: new ToolRegistry([]),
             model: 'gemini-4-hydrogen',
@@ -333,7 +334,11 @@ final class CalendarAndMailToolsTest extends TestCase
         self::assertSame('Gotowe podsumowanie kalendarza i poczty.', $reply->text);
         self::assertCount(1, $history);
         $payload = json_decode((string) $history[0]['request']->getBody(), true, 512, JSON_THROW_ON_ERROR);
-        self::assertSame('NONE', $payload['toolConfig']['functionCallingConfig']['mode'] ?? null);
+        self::assertCount(3, $payload['contents']);
+        self::assertSame('user', $payload['contents'][2]['role']);
+        self::assertCount(2, $payload['contents'][2]['parts']);
+        self::assertArrayHasKey('functionResponse', $payload['contents'][2]['parts'][0]);
+        self::assertSame('Napisz teraz podsumowanie po polsku.', $payload['contents'][2]['parts'][1]['text']);
         self::assertArrayNotHasKey('tools', $payload);
     }
 }

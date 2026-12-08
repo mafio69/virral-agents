@@ -329,7 +329,14 @@ final readonly class AgentRunner
             $activeTools = $isLastIterationAfterTools
                 ? new ToolRegistry([])
                 : $availableRegistry->forContext($tainted);
-            $stepReply = $client->generateWithToolCalls($workingMessages, $activeTools, $model);
+            $turnMessages = $workingMessages;
+            if ($isLastIterationAfterTools) {
+                $turnMessages[] = [
+                    'role' => 'user',
+                    'content' => 'Zebrałeś już wszystkie potrzebne dane z narzędzi. Nie wywołuj już żadnych narzędzi — napisz teraz kompletną, zwięzłą odpowiedź po polsku dla użytkownika na podstawie powyższych wyników.',
+                ];
+            }
+            $stepReply = $client->generateWithToolCalls($turnMessages, $activeTools, $model);
 
             if ($stepReply->usage !== null) {
                 $in = (int) ($stepReply->usage['prompt_tokens'] ?? $stepReply->usage['input_tokens'] ?? 0);

@@ -241,4 +241,61 @@ final class CalendarAndMailToolsTest extends TestCase
         $clean = ImapReadOnlyClient::extractReadableText($html, 'text/html; charset=UTF-8', '');
         self::assertSame('Cześć Mariusz', $clean);
     }
+
+    public function testExpandsRecurringRruleEventsWithinWindow(): void
+    {
+        $ics = implode("\r\n", [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'BEGIN:VEVENT',
+            'DTSTART:20261103T080000Z',
+            'DTEND:20261103T083000Z',
+            'RRULE:FREQ=WEEKLY;BYDAY=TU,TH',
+            'SUMMARY:Standup zespołu',
+            'END:VEVENT',
+            'BEGIN:VEVENT',
+            'DTSTART:20261208T140000Z',
+            'DTEND:20261208T141500Z',
+            'RRULE:FREQ=DAILY;COUNT=2',
+            'SUMMARY:Krótki przegląd',
+            'END:VEVENT',
+            'END:VCALENDAR',
+        ]);
+
+        $mock = new MockHandler([new Response(200, ['Content-Type' => 'text/calendar'], $ics)]);
+        $http = new Client(['handler' => HandlerStack::create($mock), 'http_errors' => false]);
+        $fixedNow = new DateTimeImmutable('2026-12-08 08:00:00', new DateTimeZone('Europe/Warsaw'));
+
+        $tool = new CalendarListEventsTool(
+            icsUrls: 'https://calendar.google.com/calendar/ical/example/basic.ics',
+            httpClient: $http,
+            timezone: 'Europe/Warsaw',
+            now: static fn (): DateTimeImmutable => $fixedNow,
+        );
+
+        $result = $tool->execute(['days_ahead' => 3], new ToolContext(userId: 1));
+
+        self::assertSame(ToolResult::STATUS_OK, $result->status);
+        // 2026-12-08 is Tuesday (TU) and 2026-12-10 is Thursday (TH) -> 2 standups + 2 daily reviews = 4 events
+        self::assertSame(4, $result->output['count']);
+        $summaries = array_column($result->output['events'], 'summary');
+        self::assertSame(['Standup zespołu', 'Krótki przegląd', 'Krótki przegląd', 'Standup zespołu'], $summaries);
+    }
+
+    public function testReturnsClearErrorWhenCalendarFeedIsHtmlInsteadOfIcal(): void
+    {
+        $mock = new MockHandler([new Response(200, ['Content-Type' => 'text/html'], '<!DOCTYPE html><html><body>Google Calendar</body></html>')]);
+        $http = new Client(['handler' => HandlerStack::create($mock), 'http_errors' => false]);
+
+        $tool = new CalendarListEventsTool(
+            icsUrls: 'https://calendar.google.com/calendar/embed?src=example',
+            httpClient: $http,
+        );
+
+        $result = $tool->execute(['days_ahead' => 7], new ToolContext(userId: 1));
+
+        self::assertSame(ToolResult::STATUS_ERROR, $result->status);
+        self::assertSame('invalid_ical_feed', $result->output['error']);
+        self::assertStringContainsString('basic.ics', $result->output['message']);
+    }
 }

@@ -140,6 +140,16 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 .audit-badge.audit-allow{color:#86d1c6;border-color:#2f6b63;background:#1a2d2b}
 .audit-badge.audit-deny,.audit-badge.audit-blocked{color:#f0a39a;border-color:#723b36;background:#2e1d1c}
 .audit-empty{margin:12px 0;color:var(--muted);font-size:14px}
+.prompt-form{display:flex;flex-direction:column;gap:8px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line-soft)}
+.prompt-form input,.prompt-form textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--text);font:inherit;font-size:13.5px}
+.prompt-form textarea{min-height:74px;resize:vertical}
+.prompt-form-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.prompt-form-msg{font-size:12.5px;color:var(--muted)}
+.saved-prompts-list{display:flex;flex-direction:column;gap:10px}
+.saved-prompt-card{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#202428;display:flex;flex-direction:column;gap:6px}
+.saved-prompt-title{font-size:13.5px;color:var(--text)}
+.saved-prompt-text{margin:0;font-size:13px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.saved-prompt-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 
 .empty{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px 24px;text-align:center}
 .empty svg.mark{width:52px;height:52px}
@@ -329,6 +339,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
         <div id="search-dog" hidden></div>
 
         <div class="dock-tools">
+          <button type="button" id="agent-prompts-open" class="btn btn-sm" aria-haspopup="dialog">+ Dodaj prompt</button>
           <button type="button" id="agent-audit-open" class="btn btn-sm" aria-haspopup="dialog">Dziennik akcji</button>
           <button type="button" id="search-toggle" class="btn btn-sm" aria-expanded="false" aria-controls="search-panel">WWW / Szukaj</button>
           <button type="button" id="research-open" class="btn btn-sm research-open" aria-haspopup="dialog">Źródła (<span id="research-open-count">0</span>)</button>
@@ -383,8 +394,28 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
   </footer>
 </dialog>
 
+<dialog id="agent-prompts-dialog" class="research-dialog audit-dialog" aria-labelledby="agent-prompts-title">
+  <header class="research-dialog-head">
+    <h2 id="agent-prompts-title">Zapisane prompty agenta</h2>
+    <button type="button" id="agent-prompts-close" class="btn btn-icon" aria-label="Zamknij zapisane prompty">×</button>
+  </header>
+  <div class="research-body">
+    <form id="agent-prompt-form" class="prompt-form" autocomplete="off">
+      <label class="sr-only" for="agent-prompt-title">Nazwa promptu</label>
+      <input id="agent-prompt-title" type="text" maxlength="80" placeholder="Nazwa promptu (np. Poranny przegląd kalendarza i Gmaila)" required>
+      <label class="sr-only" for="agent-prompt-text">Treść promptu</label>
+      <textarea id="agent-prompt-text" maxlength="2000" placeholder="Treść promptu do wielokrotnego użycia…" required></textarea>
+      <div class="prompt-form-foot">
+        <span id="agent-prompt-msg" class="prompt-form-msg" role="status" aria-live="polite"></span>
+        <button type="submit" class="btn btn-silver btn-sm">Zapisz prompt</button>
+      </div>
+    </form>
+    <div id="agent-prompts-list" aria-live="polite"></div>
+  </div>
+</dialog>
+
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-4"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-5"></script>
 </body>
 </html>

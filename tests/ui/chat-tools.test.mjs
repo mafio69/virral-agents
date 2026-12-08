@@ -8,6 +8,11 @@ import {
     sumSessionTokens,
     renderAgentResources,
 } from '../../public/ui/chat/chat-tools.js';
+import {
+    DEFAULT_AGENT_PROMPTS,
+    SavedPromptsStore,
+    renderSavedPrompts,
+} from '../../public/ui/chat/chat-prompts.js';
 
 class MockElement {
     constructor(tag) {
@@ -228,4 +233,48 @@ test('appendMessageTools renders read-only taint shield chip when message.tainte
     assert.equal(nodes.length, 2);
     assert.equal(actions.children[1].className, 'msg-taint');
     assert.equal(actions.children[1].textContent, 'Tryb tylko do odczytu (wczytano zewnętrzną treść)');
+});
+
+test('SavedPromptsStore persists added and removed prompts with default fallback', () => {
+    const map = new Map();
+    const fakeStorage = {
+        getItem: key => (map.has(key) ? map.get(key) : null),
+        setItem: (key, val) => map.set(key, String(val)),
+    };
+
+    const store = new SavedPromptsStore(fakeStorage);
+    assert.equal(store.list().length, DEFAULT_AGENT_PROMPTS.length);
+
+    const added = store.add('Przegląd tygodnia', 'Zrób zestawienie kalendarza na 3 dni i poczty z dzisiaj.');
+    assert.ok(added);
+    assert.equal(store.list().length, DEFAULT_AGENT_PROMPTS.length + 1);
+    assert.equal(store.list()[0].title, 'Przegląd tygodnia');
+
+    const reloaded = new SavedPromptsStore(fakeStorage);
+    assert.equal(reloaded.list()[0].title, 'Przegląd tygodnia');
+
+    reloaded.remove(added.id);
+    assert.equal(reloaded.list().length, DEFAULT_AGENT_PROMPTS.length);
+});
+
+test('renderSavedPrompts renders send, use and delete buttons and invokes handlers', () => {
+    const container = new MockElement('div');
+    const calls = [];
+    const prompt = { id: 'p1', title: 'Poranny przegląd', text: 'Sprawdź kalendarz i Gmail.' };
+
+    renderSavedPrompts(container, [prompt], {
+        onSend: item => calls.push(['send', item.id]),
+        onUse: item => calls.push(['use', item.id]),
+        onDelete: item => calls.push(['delete', item.id]),
+    }, mockDom);
+
+    const sendBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'send')[0];
+    const useBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'use')[0];
+    const delBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'delete')[0];
+
+    sendBtn.listeners.click();
+    useBtn.listeners.click();
+    delBtn.listeners.click();
+
+    assert.deepEqual(calls, [['send', 'p1'], ['use', 'p1'], ['delete', 'p1']]);
 });

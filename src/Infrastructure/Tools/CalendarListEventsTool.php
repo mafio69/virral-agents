@@ -135,6 +135,7 @@ final readonly class CalendarListEventsTool implements AgentToolInterface
 
         $allEvents = [];
         $failedFeeds = 0;
+        $invalidFeeds = 0;
 
         foreach ($this->urls as $url) {
             if (!str_starts_with(strtolower($url), 'https://')) {
@@ -155,10 +156,29 @@ final readonly class CalendarListEventsTool implements AgentToolInterface
                 continue;
             }
 
-            $parsed = IcsParser::parseEvents((string) $response->getBody(), $windowStart, $windowEnd, $this->timezone);
+            $body = (string) $response->getBody();
+            if (!str_contains($body, 'BEGIN:VCALENDAR')) {
+                $invalidFeeds++;
+                continue;
+            }
+
+            $parsed = IcsParser::parseEvents($body, $windowStart, $windowEnd, $this->timezone);
             foreach ($parsed as $event) {
                 $allEvents[] = $event;
             }
+        }
+
+        if ($allEvents === [] && $invalidFeeds > 0 && ($failedFeeds + $invalidFeeds) === count($this->urls)) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: [
+                    'error' => 'invalid_ical_feed',
+                    'message' => 'Podany adres nie zwrócił pliku iCal (brak nagłówka BEGIN:VCALENDAR). Sprawdź w .env, czy CALENDAR_ICS_URLS to „Tajny adres w formacie iCal” kończący się na /basic.ics, a nie link do strony HTML kalendarza.',
+                ],
+                isUntrusted: true,
+                status: ToolResult::STATUS_ERROR,
+            );
         }
 
         if ($allEvents === [] && $failedFeeds === count($this->urls)) {

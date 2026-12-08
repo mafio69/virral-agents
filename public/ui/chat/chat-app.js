@@ -10,6 +10,7 @@ import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
 import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-4';
+import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261208-my-agents-5';
 
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
 let cachedAgentResources = null;
@@ -186,6 +187,10 @@ function render(state) {
     const auditOpen = byId('agent-audit-open');
     if (auditOpen) {
         auditOpen.disabled = state.authenticated !== true || state.loading;
+    }
+    const promptsOpen = byId('agent-prompts-open');
+    if (promptsOpen) {
+        promptsOpen.disabled = state.authenticated !== true || state.loading;
     }
 
     const statusText = state.busy ? state.searchActivity === 'searching' ? 'Szukam źródeł i przygotowuję odpowiedź…' : 'Model przygotowuje odpowiedź…'
@@ -680,4 +685,89 @@ async function refreshAgentResources(currentMessages = []) {
             renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
         }
     }
+}
+
+const promptsStore = new SavedPromptsStore();
+const promptsDialog = byId('agent-prompts-dialog');
+const promptsOpenBtn = byId('agent-prompts-open');
+const promptsCloseBtn = byId('agent-prompts-close');
+const promptsListEl = byId('agent-prompts-list');
+const promptForm = byId('agent-prompt-form');
+const promptTitleInput = byId('agent-prompt-title');
+const promptTextInput = byId('agent-prompt-text');
+const promptMsgEl = byId('agent-prompt-msg');
+
+function syncSavedPromptsUi() {
+    const prompts = promptsStore.list();
+    if (promptsListEl) {
+        renderSavedPrompts(promptsListEl, prompts, {
+            onUse: (item) => {
+                controller.setDraft(item.text);
+                autosize();
+                promptsDialog?.close();
+                input.focus();
+            },
+            onSend: async (item) => {
+                promptsDialog?.close();
+                controller.setDraft(item.text);
+                autosize();
+                await controller.send();
+            },
+            onDelete: (item) => {
+                promptsStore.remove(item.id);
+                syncSavedPromptsUi();
+            },
+        });
+    }
+    if (pageMode === 'agent') {
+        const suggest = document.querySelector('.empty .suggest');
+        if (suggest) {
+            suggest.replaceChildren();
+            for (const item of prompts.slice(0, 4)) {
+                const btn = element('button', 'btn btn-sm', item.title);
+                btn.type = 'button';
+                btn.dataset.suggest = item.text;
+                suggest.append(btn);
+            }
+        }
+    }
+}
+
+if (promptsOpenBtn && promptsDialog) {
+    promptsOpenBtn.addEventListener('click', () => {
+        if (promptMsgEl) {
+            promptMsgEl.textContent = '';
+        }
+        if (promptTextInput && !promptTextInput.value.trim() && input.value.trim()) {
+            promptTextInput.value = input.value.trim();
+        }
+        syncSavedPromptsUi();
+        if (!promptsDialog.open) {
+            promptsDialog.showModal();
+        }
+    });
+}
+if (promptsCloseBtn && promptsDialog) {
+    promptsCloseBtn.addEventListener('click', () => promptsDialog.close());
+}
+if (promptForm && promptTitleInput && promptTextInput) {
+    promptForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const saved = promptsStore.add(promptTitleInput.value, promptTextInput.value);
+        if (!saved) {
+            if (promptMsgEl) {
+                promptMsgEl.textContent = 'Wpisz nazwę i treść promptu.';
+            }
+            return;
+        }
+        promptTitleInput.value = '';
+        promptTextInput.value = '';
+        if (promptMsgEl) {
+            promptMsgEl.textContent = 'Zapisano prompt.';
+        }
+        syncSavedPromptsUi();
+    });
+}
+if (pageMode === 'agent') {
+    syncSavedPromptsUi();
 }

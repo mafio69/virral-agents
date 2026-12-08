@@ -88,8 +88,8 @@ final readonly class HomeAssistantCallServiceTool implements AgentToolInterface
                 'color_temp_kelvin' => [
                     'type' => 'integer',
                     'minimum' => 2000,
-                    'maximum' => 6500,
-                    'description' => 'Opcjonalna temperatura barwowa bieli w kelwinach (2000–6500, np. 4000).',
+                    'maximum' => 6666,
+                    'description' => 'Opcjonalna temperatura barwowa bieli w kelwinach (2000–6666, np. 4000).',
                 ],
             ],
             'required' => ['domain', 'service', 'entity_id'],
@@ -157,13 +157,40 @@ final readonly class HomeAssistantCallServiceTool implements AgentToolInterface
         }
 
         $payload = ['entity_id' => $entityId];
-        if (is_int($arguments['brightness_pct'] ?? null)) {
+        if (array_key_exists('brightness_pct', $arguments) && $arguments['brightness_pct'] !== null) {
+            if (!is_int($arguments['brightness_pct']) || $arguments['brightness_pct'] < 1 || $arguments['brightness_pct'] > 100) {
+                return new ToolResult(
+                    callId: '',
+                    name: self::NAME,
+                    output: ['error' => 'invalid_parameter', 'message' => 'Parametr brightness_pct musi być liczbą całkowitą z zakresu 1–100.'],
+                    isUntrusted: false,
+                    status: ToolResult::STATUS_ERROR,
+                );
+            }
             $payload['brightness_pct'] = $arguments['brightness_pct'];
         }
-        if (is_int($arguments['white'] ?? null)) {
+        if (array_key_exists('white', $arguments) && $arguments['white'] !== null) {
+            if (!is_int($arguments['white']) || $arguments['white'] < 0 || $arguments['white'] > 255) {
+                return new ToolResult(
+                    callId: '',
+                    name: self::NAME,
+                    output: ['error' => 'invalid_parameter', 'message' => 'Parametr white musi być liczbą całkowitą z zakresu 0–255.'],
+                    isUntrusted: false,
+                    status: ToolResult::STATUS_ERROR,
+                );
+            }
             $payload['white'] = $arguments['white'];
         }
-        if (is_int($arguments['color_temp_kelvin'] ?? null)) {
+        if (array_key_exists('color_temp_kelvin', $arguments) && $arguments['color_temp_kelvin'] !== null) {
+            if (!is_int($arguments['color_temp_kelvin']) || $arguments['color_temp_kelvin'] < 2000 || $arguments['color_temp_kelvin'] > 6666) {
+                return new ToolResult(
+                    callId: '',
+                    name: self::NAME,
+                    output: ['error' => 'invalid_parameter', 'message' => 'Parametr color_temp_kelvin musi być liczbą całkowitą z zakresu 2000–6666.'],
+                    isUntrusted: false,
+                    status: ToolResult::STATUS_ERROR,
+                );
+            }
             $payload['color_temp_kelvin'] = $arguments['color_temp_kelvin'];
         }
 

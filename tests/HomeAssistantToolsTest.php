@@ -293,4 +293,34 @@ final class HomeAssistantToolsTest extends TestCase
         self::assertSame(255, $sent['white']);
         self::assertSame(4000, $sent['color_temp_kelvin']);
     }
+
+    public function testCallServiceRejectsOutOfRangeLightParametersWithoutHttpRequest(): void
+    {
+        $history = [];
+        $mock = new MockHandler([]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $http = new Client(['handler' => $stack, 'base_uri' => 'http://ha.local:8123/', 'http_errors' => false]);
+
+        $policy = new HomeAssistantPolicy(
+            writeServices: ['light.turn_on'],
+            writeEntities: ['light.salon_lamp_lampka'],
+        );
+        $tool = new HomeAssistantCallServiceTool('http://ha.local:8123', 'ha-token', $policy, $http);
+
+        $badBrightness = $tool->execute(['domain' => 'light', 'service' => 'turn_on', 'entity_id' => 'light.salon_lamp_lampka', 'brightness_pct' => 101], new ToolContext(userId: 1));
+        $badWhite = $tool->execute(['domain' => 'light', 'service' => 'turn_on', 'entity_id' => 'light.salon_lamp_lampka', 'white' => 300], new ToolContext(userId: 1));
+        $badKelvinLow = $tool->execute(['domain' => 'light', 'service' => 'turn_on', 'entity_id' => 'light.salon_lamp_lampka', 'color_temp_kelvin' => 1999], new ToolContext(userId: 1));
+        $badKelvinHigh = $tool->execute(['domain' => 'light', 'service' => 'turn_on', 'entity_id' => 'light.salon_lamp_lampka', 'color_temp_kelvin' => 6667], new ToolContext(userId: 1));
+
+        self::assertSame(ToolResult::STATUS_ERROR, $badBrightness->status);
+        self::assertSame('invalid_parameter', $badBrightness->output['error']);
+        self::assertSame(ToolResult::STATUS_ERROR, $badWhite->status);
+        self::assertSame('invalid_parameter', $badWhite->output['error']);
+        self::assertSame(ToolResult::STATUS_ERROR, $badKelvinLow->status);
+        self::assertSame('invalid_parameter', $badKelvinLow->output['error']);
+        self::assertSame(ToolResult::STATUS_ERROR, $badKelvinHigh->status);
+        self::assertSame('invalid_parameter', $badKelvinHigh->output['error']);
+        self::assertCount(0, $history, 'No HTTP request must be sent when parameters are out of range.');
+    }
 }

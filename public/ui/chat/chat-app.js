@@ -1,6 +1,6 @@
 import { ChatPreferences } from './chat-preferences.js?v=20261013-6';
 import { enhanceModelPicker } from './chat-model-picker.js?v=20261015-picker';
-import { ChatApi } from './chat-api.js?v=20261208-my-agents-3';
+import { ChatApi } from './chat-api.js?v=20261208-my-agents-6';
 import { ChatController, handleComposerKey } from './chat-controller.js?v=20261208-my-agents-3';
 import { mountSearchDog } from './chat-search-dog.js?v=20261016-sniffing';
 import { ResearchModal } from './chat-research-modal.js?v=20261122-compact-modal';
@@ -9,8 +9,9 @@ import { SearchFilters } from './chat-search-filters.js?v=20261102-filters';
 import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
-import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-4';
+import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-6';
 import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261208-my-agents-5';
+import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
 let cachedAgentResources = null;
@@ -685,6 +686,7 @@ async function refreshAgentResources(currentMessages = []) {
             renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
         }
     }
+    void refreshAgentMemoryCount();
 }
 
 const promptsStore = new SavedPromptsStore();
@@ -770,4 +772,167 @@ if (promptForm && promptTitleInput && promptTextInput) {
 }
 if (pageMode === 'agent') {
     syncSavedPromptsUi();
+}
+
+const memoryDialog = byId('agent-memory-dialog');
+const memoryOpenBtn = byId('agent-memory-open');
+const memoryCloseBtn = byId('agent-memory-close');
+const memoryCountEl = byId('agent-memory-count');
+const memoryListEl = byId('agent-memory-list');
+const memoryForm = byId('agent-memory-form');
+const memoryCategoryInput = byId('agent-memory-category');
+const memoryTitleInput = byId('agent-memory-input-title');
+const memoryContentInput = byId('agent-memory-input-content');
+const memoryMsgEl = byId('agent-memory-msg');
+const memorySubmitBtn = byId('agent-memory-submit');
+const memoryCancelEditBtn = byId('agent-memory-cancel-edit');
+let editingMemoryId = null;
+
+function setMemoryCount(count) {
+    if (memoryCountEl) {
+        memoryCountEl.textContent = String(count);
+    }
+}
+
+function resetMemoryForm() {
+    editingMemoryId = null;
+    if (memoryCategoryInput) {
+        memoryCategoryInput.value = 'fact';
+    }
+    if (memoryTitleInput) {
+        memoryTitleInput.value = '';
+    }
+    if (memoryContentInput) {
+        memoryContentInput.value = '';
+    }
+    if (memorySubmitBtn) {
+        memorySubmitBtn.textContent = 'Zapisz w pamięci';
+    }
+    if (memoryCancelEditBtn) {
+        memoryCancelEditBtn.hidden = true;
+    }
+}
+
+async function refreshAgentMemoryCount() {
+    if (pageMode !== 'agent' || !memoryCountEl) {
+        return;
+    }
+    try {
+        const items = await controller.api.getAgentMemory();
+        setMemoryCount(items.length);
+    } catch {
+        // Ignore transient badge refresh errors.
+    }
+}
+
+async function loadAgentMemory() {
+    if (!memoryListEl) {
+        return;
+    }
+    memoryListEl.replaceChildren(element('p', 'audit-empty', 'Wczytywanie pamięci agenta…'));
+    try {
+        const items = await controller.api.getAgentMemory();
+        setMemoryCount(items.length);
+        renderMemoryEntries(memoryListEl, items, {
+            onEdit: (item) => {
+                editingMemoryId = item.id;
+                if (memoryCategoryInput) {
+                    memoryCategoryInput.value = item.category || 'fact';
+                }
+                if (memoryTitleInput) {
+                    memoryTitleInput.value = item.title || '';
+                }
+                if (memoryContentInput) {
+                    memoryContentInput.value = item.content || '';
+                }
+                if (memorySubmitBtn) {
+                    memorySubmitBtn.textContent = 'Zapisz zmiany';
+                }
+                if (memoryCancelEditBtn) {
+                    memoryCancelEditBtn.hidden = false;
+                }
+                if (memoryMsgEl) {
+                    memoryMsgEl.textContent = 'Edytujesz istniejący wpis pamięci.';
+                }
+                memoryTitleInput?.focus();
+            },
+            onDelete: async (item) => {
+                try {
+                    await controller.api.deleteAgentMemory(item.id);
+                    if (editingMemoryId === item.id) {
+                        resetMemoryForm();
+                    }
+                    if (memoryMsgEl) {
+                        memoryMsgEl.textContent = 'Usunięto wpis z pamięci.';
+                    }
+                    await loadAgentMemory();
+                } catch (error) {
+                    if (memoryMsgEl) {
+                        memoryMsgEl.textContent = error?.message || 'Nie udało się usunąć wpisu.';
+                    }
+                }
+            },
+        });
+    } catch (error) {
+        memoryListEl.replaceChildren(element('p', 'audit-empty', error?.message || 'Nie udało się wczytać pamięci agenta.'));
+    }
+}
+
+if (memoryOpenBtn && memoryDialog) {
+    memoryOpenBtn.addEventListener('click', () => {
+        if (memoryMsgEl) {
+            memoryMsgEl.textContent = '';
+        }
+        resetMemoryForm();
+        if (!memoryDialog.open) {
+            memoryDialog.showModal();
+        }
+        void loadAgentMemory();
+    });
+}
+if (memoryCloseBtn && memoryDialog) {
+    memoryCloseBtn.addEventListener('click', () => memoryDialog.close());
+}
+if (memoryCancelEditBtn) {
+    memoryCancelEditBtn.addEventListener('click', () => {
+        resetMemoryForm();
+        if (memoryMsgEl) {
+            memoryMsgEl.textContent = '';
+        }
+    });
+}
+if (memoryForm && memoryTitleInput && memoryContentInput) {
+    memoryForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const payload = {
+            category: memoryCategoryInput?.value || 'fact',
+            title: memoryTitleInput.value.trim(),
+            content: memoryContentInput.value.trim(),
+        };
+        if (!payload.title || !payload.content) {
+            if (memoryMsgEl) {
+                memoryMsgEl.textContent = 'Wpisz tytuł i treść wpisu pamięci.';
+            }
+            return;
+        }
+        try {
+            if (editingMemoryId !== null) {
+                await controller.api.updateAgentMemory(editingMemoryId, payload);
+                if (memoryMsgEl) {
+                    memoryMsgEl.textContent = 'Zaktualizowano wpis pamięci.';
+                }
+            } else {
+                await controller.api.createAgentMemory(payload);
+                if (memoryMsgEl) {
+                    memoryMsgEl.textContent = 'Zapisano w szyfrowanej pamięci.';
+                }
+            }
+            resetMemoryForm();
+            await loadAgentMemory();
+        } catch (error) {
+            if (memoryMsgEl) {
+                memoryMsgEl.textContent = error?.message || 'Nie udało się zapisać wpisu pamięci.';
+            }
+        }
+    });
 }

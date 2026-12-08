@@ -15,6 +15,7 @@ use App\Infrastructure\AI\AgentToolClientInterface;
 use App\Infrastructure\Tools\ToolRegistry;
 use App\Repository\AgentApprovalRepository;
 use App\Repository\AgentAuditRepository;
+use App\Repository\AgentMemoryRepository;
 use App\Repository\ChatUsageRepository;
 use Psr\Log\LoggerInterface;
 
@@ -44,6 +45,7 @@ final readonly class AgentRunner
         ?ApprovalPolicy $approvalPolicy = null,
         private ?AgentApprovalRepository $approvalRepository = null,
         private ?AgentAuditRepository $auditRepository = null,
+        private ?AgentMemoryRepository $memoryRepository = null,
     ) {
         $this->approvalPolicy = $approvalPolicy ?? new ApprovalPolicy(auditRepository: $auditRepository);
     }
@@ -99,7 +101,7 @@ final readonly class AgentRunner
     ): AiReply {
         return $this->executeLoop(
             client: $client,
-            workingMessages: $this->withIsolationPrompt($messages),
+            workingMessages: $this->withIsolationPrompt($messages, $context->userId),
             availableRegistry: $this->registry->onlyRisk(ToolRisk::Read),
             model: $model,
             context: $context,
@@ -122,7 +124,7 @@ final readonly class AgentRunner
 
         return $this->executeLoop(
             client: $client,
-            workingMessages: $this->withIsolationPrompt($messages),
+            workingMessages: $this->withIsolationPrompt($messages, $context->userId),
             availableRegistry: $interactiveRegistry,
             model: $model,
             context: $context,
@@ -524,15 +526,21 @@ final readonly class AgentRunner
      * @param list<array<string, mixed>> $messages
      * @return list<array<string, mixed>>
      */
-    private function withIsolationPrompt(array $messages): array
+    private function withIsolationPrompt(array $messages, int $userId = 0): array
     {
+        $systemContent = self::SYSTEM_ISOLATION_PROMPT;
+        $memoryBlock = $this->memoryRepository?->formatPromptBlockForUser($userId) ?? '';
+        if ($memoryBlock !== '') {
+            $systemContent .= "\n\n".$memoryBlock;
+        }
+
         $first = $messages[0] ?? null;
-        if (is_array($first) && ($first['role'] ?? null) === 'system' && ($first['content'] ?? null) === self::SYSTEM_ISOLATION_PROMPT) {
+        if (is_array($first) && ($first['role'] ?? null) === 'system' && str_starts_with((string) ($first['content'] ?? ''), self::SYSTEM_ISOLATION_PROMPT)) {
             return $messages;
         }
 
         return [
-            ['role' => 'system', 'content' => self::SYSTEM_ISOLATION_PROMPT],
+            ['role' => 'system', 'content' => $systemContent],
             ...$messages,
         ];
     }

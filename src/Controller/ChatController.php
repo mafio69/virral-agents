@@ -107,6 +107,46 @@ final readonly class ChatController
         return JsonResponder::respond($response, $resources);
     }
 
+    public function agentMemoryList(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $items = $this->chatService->listAgentMemory($userId);
+
+        return JsonResponder::respond($response, ['items' => $items]);
+    }
+
+    public function agentMemoryCreate(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $data = (array)$request->getParsedBody();
+        $category = is_string($data['category'] ?? null) ? $data['category'] : 'fact';
+        $title = is_string($data['title'] ?? null) ? $data['title'] : '';
+        $content = is_string($data['content'] ?? null) ? $data['content'] : '';
+        $item = $this->chatService->createAgentMemory($userId, $category, $title, $content);
+
+        return JsonResponder::respond($response, ['item' => $item], 201);
+    }
+
+    public function agentMemoryUpdate(ServerRequestInterface $request, ResponseInterface $response, int $id): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $data = (array)$request->getParsedBody();
+        $category = is_string($data['category'] ?? null) ? $data['category'] : 'fact';
+        $title = is_string($data['title'] ?? null) ? $data['title'] : '';
+        $content = is_string($data['content'] ?? null) ? $data['content'] : '';
+        $item = $this->chatService->updateAgentMemory($id, $userId, $category, $title, $content);
+
+        return JsonResponder::respond($response, ['item' => $item]);
+    }
+
+    public function agentMemoryDelete(ServerRequestInterface $request, ResponseInterface $response, int $id): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $this->chatService->deleteAgentMemory($id, $userId);
+
+        return JsonResponder::respond($response, ['deleted' => true]);
+    }
+
     public function listConnections(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $connections = $this->modelCatalog->getConnections();

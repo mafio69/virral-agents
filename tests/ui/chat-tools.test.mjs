@@ -13,6 +13,10 @@ import {
     SavedPromptsStore,
     renderSavedPrompts,
 } from '../../public/ui/chat/chat-prompts.js';
+import {
+    MEMORY_CATEGORY_LABELS,
+    renderMemoryEntries,
+} from '../../public/ui/chat/chat-memory.js';
 
 class MockElement {
     constructor(tag) {
@@ -298,4 +302,27 @@ test('createApprovalCard displays explicit scene effect warning for HA scene.tur
     assert.ok(note.textContent.includes('Tv off'));
     assert.ok(note.textContent.includes('Apple TV'));
     assert.ok(note.textContent.includes('gniazdka telewizora'));
+});
+
+test('renderMemoryEntries renders empty state, Polish category badges and edit/delete actions', () => {
+    const container = new MockElement('div');
+    renderMemoryEntries(container, [], {}, mockDom);
+    assert.ok(container.children[0].textContent.includes('Brak zapisanych wpisów pamięci'));
+
+    const calls = [];
+    const entry = { id: 12, category: 'preference', title: 'Styl', content: 'Krótko po polsku.' };
+    renderMemoryEntries(container, [entry], {
+        onEdit: item => calls.push(['edit', item.id]),
+        onDelete: item => calls.push(['delete', item.id]),
+    }, mockDom);
+
+    const badge = container.findAll(el => el.className === 'audit-badge')[0];
+    assert.equal(badge.textContent, MEMORY_CATEGORY_LABELS.preference);
+
+    const editBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'edit')[0];
+    const delBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'delete')[0];
+    editBtn.listeners.click();
+    delBtn.listeners.click();
+
+    assert.deepEqual(calls, [['edit', 12], ['delete', 12]]);
 });

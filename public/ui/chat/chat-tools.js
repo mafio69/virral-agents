@@ -69,6 +69,8 @@ const PARAM_LABELS = {
     brightness_pct: 'Jasność (%)',
     white: 'Tryb bieli (0–255)',
     color_temp_kelvin: 'Temperatura barwowa (K)',
+    category: 'Kategoria',
+    title: 'Tytuł',
 };
 
 const HA_SCENE_EFFECTS = {

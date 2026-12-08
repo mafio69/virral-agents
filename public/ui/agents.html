@@ -141,7 +141,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 .audit-badge.audit-deny,.audit-badge.audit-blocked{color:#f0a39a;border-color:#723b36;background:#2e1d1c}
 .audit-empty{margin:12px 0;color:var(--muted);font-size:14px}
 .prompt-form{display:flex;flex-direction:column;gap:8px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line-soft)}
-.prompt-form input,.prompt-form textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--text);font:inherit;font-size:13.5px}
+.prompt-form input,.prompt-form textarea,.prompt-form select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--text);font:inherit;font-size:13.5px}
 .prompt-form textarea{min-height:74px;resize:vertical}
 .prompt-form-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .prompt-form-msg{font-size:12.5px;color:var(--muted)}
@@ -339,6 +339,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
         <div id="search-dog" hidden></div>
 
         <div class="dock-tools">
+          <button type="button" id="agent-memory-open" class="btn btn-sm" aria-haspopup="dialog">Pamięć (<span id="agent-memory-count">0</span>)</button>
           <button type="button" id="agent-prompts-open" class="btn btn-sm" aria-haspopup="dialog">+ Dodaj prompt</button>
           <button type="button" id="agent-audit-open" class="btn btn-sm" aria-haspopup="dialog">Dziennik akcji</button>
           <button type="button" id="search-toggle" class="btn btn-sm" aria-expanded="false" aria-controls="search-panel">WWW / Szukaj</button>
@@ -414,8 +415,38 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
   </div>
 </dialog>
 
+<dialog id="agent-memory-dialog" class="research-dialog audit-dialog" aria-labelledby="agent-memory-title">
+  <header class="research-dialog-head">
+    <h2 id="agent-memory-title">Pamięć agenta (szyfrowana)</h2>
+    <button type="button" id="agent-memory-close" class="btn btn-icon" aria-label="Zamknij pamięć agenta">×</button>
+  </header>
+  <div class="research-body">
+    <form id="agent-memory-form" class="prompt-form" autocomplete="off">
+      <label class="sr-only" for="agent-memory-category">Kategoria</label>
+      <select id="agent-memory-category">
+        <option value="preference">Preferencja</option>
+        <option value="fact" selected>Fakt</option>
+        <option value="rule">Zasada</option>
+        <option value="project">Projekt</option>
+      </select>
+      <label class="sr-only" for="agent-memory-input-title">Tytuł wpisu</label>
+      <input id="agent-memory-input-title" type="text" maxlength="120" placeholder="Krótki tytuł (np. Styl odpowiedzi, Światła w salonie)" required>
+      <label class="sr-only" for="agent-memory-input-content">Treść wpisu</label>
+      <textarea id="agent-memory-input-content" maxlength="1000" placeholder="Co agent w Moi Agenci ma pamiętać na stałe (bez haseł i tokenów)…" required></textarea>
+      <div class="prompt-form-foot">
+        <span id="agent-memory-msg" class="prompt-form-msg" role="status" aria-live="polite"></span>
+        <div class="saved-prompt-actions">
+          <button type="button" id="agent-memory-cancel-edit" class="btn-ghost" hidden>Anuluj edycję</button>
+          <button type="submit" id="agent-memory-submit" class="btn btn-silver btn-sm">Zapisz w pamięci</button>
+        </div>
+      </div>
+    </form>
+    <div id="agent-memory-list" aria-live="polite"></div>
+  </div>
+</dialog>
+
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-5"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-6"></script>
 </body>
 </html>

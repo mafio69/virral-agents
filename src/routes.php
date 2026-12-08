@@ -70,10 +70,14 @@ return function (App $app) {
             $group->post('/chats/{id}/messages/{messageId}/retry', [ChatController::class, 'retryMessage']);
             $group->post('/chats/{id}/messages/{messageId}/continue', [ChatController::class, 'continueMessage']);
 
-            // Agent approvals, audit log and resources
+            // Agent approvals, audit log, memory and resources
             $group->post('/agent/approvals/{id}/decision', [ChatController::class, 'decideAgentApproval']);
             $group->get('/agent/audit', [ChatController::class, 'agentAudit']);
             $group->get('/agent/resources', [ChatController::class, 'agentResources']);
+            $group->get('/agent/memory', [ChatController::class, 'agentMemoryList']);
+            $group->post('/agent/memory', [ChatController::class, 'agentMemoryCreate']);
+            $group->put('/agent/memory/{id}', [ChatController::class, 'agentMemoryUpdate']);
+            $group->delete('/agent/memory/{id}', [ChatController::class, 'agentMemoryDelete']);
 
             // Research and diagnostics
             $group->get('/search/status', [ChatController::class, 'searchStatus']);

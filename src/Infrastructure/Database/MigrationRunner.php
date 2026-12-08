@@ -170,6 +170,17 @@ CREATE TABLE IF NOT EXISTS agent_audit_log (
 );
 CREATE INDEX IF NOT EXISTS agent_audit_log_user_created ON agent_audit_log (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS agent_audit_log_write_day ON agent_audit_log (risk, decision, status, created_at);
+CREATE TABLE IF NOT EXISTS agent_memory (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    category TEXT NOT NULL CHECK (category IN ('preference', 'fact', 'rule', 'project')),
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS agent_memory_user_updated ON agent_memory (user_id, updated_at DESC, id DESC);
 SQL;
 
         $this->pdo->exec($sql);

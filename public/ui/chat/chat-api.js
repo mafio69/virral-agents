@@ -192,4 +192,35 @@ export class ChatApi {
         }
         return data;
     }
+
+    async getAgentMemory() {
+        const data = await this.request('GET', '/agent/memory');
+        if (!data || !Array.isArray(data.items)) {
+            throw new ChatApiError('Nieprawidłowa lista pamięci agenta.', 0, 'invalid_app_response');
+        }
+        return data.items;
+    }
+
+    async createAgentMemory({ category, title, content }) {
+        const data = await this.request('POST', '/agent/memory', { category, title, content });
+        if (!data || !data.item || !Number.isInteger(data.item.id)) {
+            throw new ChatApiError('Nieprawidłowa odpowiedź zapisu pamięci.', 0, 'invalid_app_response');
+        }
+        return data.item;
+    }
+
+    async updateAgentMemory(id, { category, title, content }) {
+        const memoryId = this.chatId(id);
+        const data = await this.request('PUT', '/agent/memory/' + memoryId, { category, title, content });
+        if (!data || !data.item || !Number.isInteger(data.item.id)) {
+            throw new ChatApiError('Nieprawidłowa odpowiedź aktualizacji pamięci.', 0, 'invalid_app_response');
+        }
+        return data.item;
+    }
+
+    async deleteAgentMemory(id) {
+        const memoryId = this.chatId(id);
+        await this.request('DELETE', '/agent/memory/' + memoryId);
+        return true;
+    }
 }

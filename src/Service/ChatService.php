@@ -36,6 +36,7 @@ final readonly class ChatService
         private readonly ?\App\Repository\AgentApprovalRepository $agentApprovalRepository = null,
         private readonly ?\App\Repository\AgentAuditRepository $agentAuditRepository = null,
         private readonly array $agentAllowedProviders = ['anthropic', 'google'],
+        private readonly ?\App\Repository\AgentMemoryRepository $agentMemoryRepository = null,
     ) {
     }
 
@@ -358,6 +359,58 @@ final readonly class ChatService
         }
 
         return $this->agentAuditRepository->findRecentForUser($userId, $limit);
+    }
+
+    /**
+     * @return list<array{id: int, category: string, title: string, content: string, created_at: string, updated_at: string}>
+     */
+    public function listAgentMemory(int $userId): array
+    {
+        if ($this->agentMemoryRepository === null) {
+            return [];
+        }
+
+        return $this->agentMemoryRepository->listForUser($userId);
+    }
+
+    /**
+     * @return array{id: int, category: string, title: string, content: string, created_at: string, updated_at: string}
+     */
+    public function createAgentMemory(int $userId, string $category, string $title, string $content): array
+    {
+        if ($this->agentMemoryRepository === null) {
+            throw new ValidationException('Pamięć agenta nie jest dostępna.');
+        }
+
+        return $this->agentMemoryRepository->create($userId, $category, $title, $content);
+    }
+
+    /**
+     * @return array{id: int, category: string, title: string, content: string, created_at: string, updated_at: string}
+     */
+    public function updateAgentMemory(int $id, int $userId, string $category, string $title, string $content): array
+    {
+        if ($this->agentMemoryRepository === null) {
+            throw new ValidationException('Pamięć agenta nie jest dostępna.');
+        }
+
+        $updated = $this->agentMemoryRepository->updateForUser($id, $userId, $category, $title, $content);
+        if ($updated === null) {
+            throw new NotFoundException('Nie znaleziono wpisu pamięci.');
+        }
+
+        return $updated;
+    }
+
+    public function deleteAgentMemory(int $id, int $userId): void
+    {
+        if ($this->agentMemoryRepository === null) {
+            throw new ValidationException('Pamięć agenta nie jest dostępna.');
+        }
+
+        if (!$this->agentMemoryRepository->deleteForUser($id, $userId)) {
+            throw new NotFoundException('Nie znaleziono wpisu pamięci.');
+        }
     }
 
     /** @return list<string> */

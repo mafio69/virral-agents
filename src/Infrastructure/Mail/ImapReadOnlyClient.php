@@ -46,7 +46,12 @@ final readonly class ImapReadOnlyClient implements MailReaderInterface
 
             foreach ($selected as $index => $uid) {
                 $tag = 'H'.($index + 1);
-                $fetchLines = $this->command($socket, $tag, sprintf('UID FETCH %d (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])', $uid));
+                $headerSpec = 'BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE LIST-UNSUBSCRIBE AUTO-SUBMITTED PRECEDENCE)]';
+                try {
+                    $fetchLines = $this->command($socket, $tag, sprintf('UID FETCH %d (X-GM-LABELS %s)', $uid, $headerSpec));
+                } catch (RuntimeException) {
+                    $fetchLines = $this->command($socket, 'F'.($index + 1), sprintf('UID FETCH %d (%s)', $uid, $headerSpec));
+                }
                 $rawHeaders = $this->extractLiteralPayload($fetchLines);
                 $headers = self::parseHeaderFields($rawHeaders);
                 $results[] = [
@@ -54,6 +59,10 @@ final readonly class ImapReadOnlyClient implements MailReaderInterface
                     'from' => $headers['from'],
                     'subject' => $headers['subject'],
                     'date' => $headers['date'],
+                    'labels' => self::parseGmailLabels($fetchLines),
+                    'list_unsubscribe' => $headers['list-unsubscribe'] !== '',
+                    'auto_submitted' => $headers['auto-submitted'],
+                    'precedence' => $headers['precedence'],
                 ];
             }
 
@@ -224,7 +233,43 @@ final readonly class ImapReadOnlyClient implements MailReaderInterface
     }
 
     /**
-     * @return array{from: string, subject: string, date: string, content-type: string, content-transfer-encoding: string}
+     * Parses Gmail IMAP `X-GM-LABELS (...)` response tokens into clean label strings.
+     *
+     * @param list<string> $lines
+     * @return list<string>
+     */
+    public static function parseGmailLabels(array $lines): array
+    {
+        foreach ($lines as $line) {
+            if (!preg_match('/X-GM-LABELS\s+\(([^)]*)\)/i', $line, $m)) {
+                continue;
+            }
+            $raw = trim($m[1]);
+            if ($raw === '') {
+                return [];
+            }
+            preg_match_all('/"((?:\\\\.|[^"\\\\])*)"|([^\s]+)/', $raw, $matches);
+            $labels = [];
+            foreach ($matches[0] as $i => $full) {
+                $rawToken = $matches[1][$i] !== '' ? $matches[1][$i] : $matches[2][$i];
+                if (str_starts_with($rawToken, '\\')) {
+                    continue;
+                }
+                $token = $matches[1][$i] !== '' ? stripcslashes($rawToken) : $rawToken;
+                $cleaned = trim($token, " \t\"'");
+                if ($cleaned !== '' && !str_starts_with($cleaned, '\\')) {
+                    $labels[] = $cleaned;
+                }
+            }
+
+            return array_values(array_unique($labels));
+        }
+
+        return [];
+    }
+
+    /**
+     * @return array{from: string, subject: string, date: string, content-type: string, content-transfer-encoding: string, list-unsubscribe: string, auto-submitted: string, precedence: string}
      */
     public static function parseHeaderFields(string $rawHeaders): array
     {
@@ -236,6 +281,9 @@ final readonly class ImapReadOnlyClient implements MailReaderInterface
             'date' => '',
             'content-type' => 'text/plain',
             'content-transfer-encoding' => '',
+            'list-unsubscribe' => '',
+            'auto-submitted' => '',
+            'precedence' => '',
         ];
 
         foreach (explode("\n", $unfolded) as $line) {

@@ -51,6 +51,24 @@ return [
         'write_services' => [],
         'write_entities' => [],
     ],
+    'mail_triage' => [
+        // Programowa klasyfikacja priorytetów poczty (zero tokenów AI na sortowanie/odfiltrowanie szumu).
+        'urgent_domains' => [
+            'gov.pl',
+            'zus.pl',
+            'epuap.gov.pl',
+            'podatki.gov.pl',
+            'mf.gov.pl',
+            'ms.gov.pl',
+            'biznes.gov.pl',
+            'ceidg.gov.pl',
+        ],
+        'urgent_labels' => ['Urząd', 'Urzędy', 'ZUS', 'US', 'Pilne', 'Gov'],
+        'people_labels' => ['Ludzie', 'Kontakty', 'Rodzina', 'Klienci', 'Ważne'],
+        'payment_labels' => ['Płatności', 'Platnosci', 'Faktury', 'Subskrypcje', 'Rachunki', 'Bank'],
+        // Opcjonalna lista adresów z książki kontaktów (zawsze P2_PEOPLE).
+        'known_contacts' => [],
+    ],
     'research' => [
         // Nagłówki fetchera stron (E2.2): realistyczny UA omija blokady 403 portali,
         // Accept-Language jak w przeglądarce. Fetch pozostaje bez cookies i bez JS.

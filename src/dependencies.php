@@ -250,8 +250,19 @@ return function (ContainerBuilder $containerBuilder) {
                 password: (string) ($gmail['password'] ?? ''),
             );
         },
+        \App\Service\MailPriorityClassifier::class => function (ContainerInterface $c) {
+            $triage = $c->get('settings')['mail_triage'] ?? [];
+            return new \App\Service\MailPriorityClassifier(
+                urgentDomains: is_array($triage['urgent_domains'] ?? null) ? array_values($triage['urgent_domains']) : ['gov.pl', 'zus.pl', 'epuap.gov.pl'],
+                urgentLabels: is_array($triage['urgent_labels'] ?? null) ? array_values($triage['urgent_labels']) : ['Urząd', 'ZUS', 'US', 'Pilne'],
+                peopleLabels: is_array($triage['people_labels'] ?? null) ? array_values($triage['people_labels']) : ['Ludzie', 'Kontakty', 'Ważne'],
+                paymentLabels: is_array($triage['payment_labels'] ?? null) ? array_values($triage['payment_labels']) : ['Płatności', 'Faktury', 'Subskrypcje'],
+                knownContacts: is_array($triage['known_contacts'] ?? null) ? array_values($triage['known_contacts']) : [],
+            );
+        },
         \App\Infrastructure\Tools\MailListRecentTool::class => fn (ContainerInterface $c) => new \App\Infrastructure\Tools\MailListRecentTool(
             $c->get(\App\Infrastructure\Mail\MailReaderInterface::class),
+            $c->get(\App\Service\MailPriorityClassifier::class),
         ),
         \App\Infrastructure\Tools\MailReadTool::class => fn (ContainerInterface $c) => new \App\Infrastructure\Tools\MailReadTool(
             $c->get(\App\Infrastructure\Mail\MailReaderInterface::class),

@@ -57,7 +57,7 @@ const DECISION_LABELS = {
 };
 
 const PARAM_LABELS = {
-    content: 'Treść zadania',
+    content: 'Treść',
     description: 'Opis',
     due_string: 'Termin',
     priority: 'Priorytet',

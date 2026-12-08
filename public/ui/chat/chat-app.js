@@ -9,7 +9,7 @@ import { SearchFilters } from './chat-search-filters.js?v=20261102-filters';
 import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
-import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-6';
+import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-7';
 import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261208-my-agents-5';
 import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 
@@ -789,8 +789,9 @@ const memoryCancelEditBtn = byId('agent-memory-cancel-edit');
 let editingMemoryId = null;
 
 function setMemoryCount(count) {
-    if (memoryCountEl) {
-        memoryCountEl.textContent = String(count);
+    const countEl = byId('agent-memory-count');
+    if (countEl) {
+        countEl.textContent = String(count);
     }
 }
 
@@ -814,7 +815,7 @@ function resetMemoryForm() {
 }
 
 async function refreshAgentMemoryCount() {
-    if (pageMode !== 'agent' || !memoryCountEl) {
+    if (pageMode !== 'agent' || !byId('agent-memory-count')) {
         return;
     }
     try {

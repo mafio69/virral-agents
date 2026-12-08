@@ -10,6 +10,8 @@ use App\Dto\Agent\ToolContext;
 use App\Dto\Agent\ToolResult;
 use App\Dto\Agent\ToolRisk;
 use App\Infrastructure\AI\AgentToolClientInterface;
+use App\Infrastructure\AI\GeminiProvider;
+use App\Infrastructure\AI\ProviderTransport;
 use App\Infrastructure\Mail\ImapReadOnlyClient;
 use App\Infrastructure\Mail\MailReaderInterface;
 use App\Infrastructure\Tools\AgentToolInterface;
@@ -23,6 +25,7 @@ use DateTimeZone;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 
@@ -297,5 +300,40 @@ final class CalendarAndMailToolsTest extends TestCase
         self::assertSame(ToolResult::STATUS_ERROR, $result->status);
         self::assertSame('invalid_ical_feed', $result->output['error']);
         self::assertStringContainsString('basic.ics', $result->output['message']);
+    }
+
+    public function testGeminiForcesTextModeNoneDuringFinalSynthesisAfterToolHistory(): void
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(200, ['Content-Type' => 'application/json'], json_encode([
+                'candidates' => [[
+                    'finishReason' => 'STOP',
+                    'content' => ['parts' => [['text' => 'Gotowe podsumowanie kalendarza i poczty.']]],
+                ]],
+            ], JSON_THROW_ON_ERROR)),
+        ]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $http = new Client(['handler' => $stack, 'http_errors' => false]);
+
+        $transport = new ProviderTransport('https://generativelanguage.googleapis.com/v1beta', 'test-key', 'x-goog-api-key', '', [], $http);
+        $provider = new GeminiProvider($transport);
+
+        $reply = $provider->generateWithToolCalls(
+            messages: [
+                ['role' => 'user', 'content' => 'Sprawdź mój kalendarz'],
+                ['role' => 'assistant_tool_call', 'call' => new ToolCall('c1', 'calendar_list_events', ['days_ahead' => 7])],
+                ['role' => 'tool_result', 'result' => new ToolResult('c1', 'calendar_list_events', ['count' => 2], true)],
+            ],
+            tools: new ToolRegistry([]),
+            model: 'gemini-4-hydrogen',
+        );
+
+        self::assertSame('Gotowe podsumowanie kalendarza i poczty.', $reply->text);
+        self::assertCount(1, $history);
+        $payload = json_decode((string) $history[0]['request']->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('NONE', $payload['toolConfig']['functionCallingConfig']['mode'] ?? null);
+        self::assertArrayNotHasKey('tools', $payload);
     }
 }

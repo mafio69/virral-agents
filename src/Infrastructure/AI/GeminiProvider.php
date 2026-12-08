@@ -109,9 +109,11 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         $contents = [];
         $system = [];
         $providerCallIds = [];
+        $hasHistoryToolCalls = false;
         foreach ($messages as $message) {
             $role = $message['role'] ?? null;
             if ($role === 'assistant_tool_call' && ($message['call'] ?? null) instanceof ToolCall) {
+                $hasHistoryToolCalls = true;
                 $call = $message['call'];
                 $fnCall = [
                     'name' => $call->name,
@@ -132,6 +134,7 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 continue;
             }
             if ($role === 'tool_result' && ($message['result'] ?? null) instanceof ToolResult) {
+                $hasHistoryToolCalls = true;
                 $result = $message['result'];
                 $fnResponse = [
                     'name' => $result->name,
@@ -185,6 +188,7 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
             ],
             ...($system !== [] ? ['systemInstruction' => ['parts' => $system]] : []),
             ...($hasTools ? ['tools' => [['functionDeclarations' => $declarations]]] : []),
+            ...(!$hasTools && $hasHistoryToolCalls ? ['toolConfig' => ['functionCallingConfig' => ['mode' => 'NONE']]] : []),
         ], maxResponseBytes: $imageOutput ? 12582912 : 4194304);
         if (isset($body['error']) || isset($body['promptFeedback']['blockReason'])) {
             throw new AiConnectionException('invalid_response');

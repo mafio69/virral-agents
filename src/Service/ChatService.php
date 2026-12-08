@@ -37,6 +37,7 @@ final readonly class ChatService
         private readonly ?\App\Repository\AgentAuditRepository $agentAuditRepository = null,
         private readonly array $agentAllowedProviders = ['anthropic', 'google'],
         private readonly ?\App\Repository\AgentMemoryRepository $agentMemoryRepository = null,
+        private readonly ?\App\Repository\AgentBudgetRepository $agentBudgetRepository = null,
     ) {
     }
 
@@ -442,11 +443,27 @@ final readonly class ChatService
     {
         return [
             'tokens_today' => $this->chatUsageRepository?->sumTokensToday() ?? 0,
-            'daily_token_budget' => $this->agentRunner?->dailyTokenBudget() ?? AgentRunner::DEFAULT_DAILY_TOKEN_BUDGET,
+            'daily_token_budget' => $this->agentRunner?->dailyTokenBudget($userId) ?? AgentRunner::DEFAULT_DAILY_TOKEN_BUDGET,
             'writes_today' => $this->agentAuditRepository?->countExecutedWritesToday() ?? 0,
             'daily_write_limit' => $this->agentRunner?->dailyWriteLimit() ?? ApprovalPolicy::DEFAULT_DAILY_WRITE_LIMIT,
             'tools' => $this->agentRunner?->interactiveToolSummaries() ?? [],
         ];
+    }
+
+    /**
+     * Grants +50 000 extra agent tokens for today, strictly scoped to the authenticated user.
+     *
+     * @return array{tokens_today: int, daily_token_budget: int, writes_today: int, daily_write_limit: int, tools: list<array{name: string, description: string, risk: string}>}
+     */
+    public function addExtraAgentTokens(int $userId): array
+    {
+        if ($this->agentBudgetRepository === null) {
+            throw new ValidationException('Zwiększanie budżetu tokenów nie jest dostępne.');
+        }
+
+        $this->agentBudgetRepository->addExtraTokensToday($userId, \App\Repository\AgentBudgetRepository::GRANT_STEP);
+
+        return $this->getAgentResources($userId);
     }
 
     /**

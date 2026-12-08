@@ -18,6 +18,7 @@ use App\Infrastructure\Tools\AgentToolInterface;
 use App\Infrastructure\Tools\ToolRegistry;
 use App\Repository\AgentApprovalRepository;
 use App\Repository\AgentAuditRepository;
+use App\Repository\AgentBudgetRepository;
 use App\Repository\AgentMemoryRepository;
 use App\Service\AgentRunner;
 use App\Service\ApprovalPolicy;
@@ -238,5 +239,29 @@ final class AgentMemoryTest extends TestCase
         self::assertTrue($taintReply->tainted);
         self::assertContains('memory_save', $seenToolsPerTurn[0]);
         self::assertNotContains('memory_save', $seenToolsPerTurn[1], 'memory_save must be physically stripped after untrusted data.');
+    }
+
+    public function testPerUserDailyExtraTokenGrantIncreasesOnlyThatUsersBudgetForToday(): void
+    {
+        [$pdo] = $this->createDatabase();
+        $budgetRepo = new AgentBudgetRepository($pdo);
+
+        self::assertSame(0, $budgetRepo->sumExtraTokensToday(1, '2020-01-15'));
+        $budgetRepo->addExtraTokensToday(1, 50000, '2020-01-15');
+        self::assertSame(50000, $budgetRepo->sumExtraTokensToday(1, '2020-01-15'));
+        // User 2 and next day remain unaffected
+        self::assertSame(0, $budgetRepo->sumExtraTokensToday(2, '2020-01-15'));
+        self::assertSame(0, $budgetRepo->sumExtraTokensToday(1, '2020-01-16'));
+
+        $runner = new AgentRunner(
+            registry: new ToolRegistry([]),
+            dailyTokenBudget: 200000,
+            budgetRepository: $budgetRepo,
+        );
+        // Grant for actual current day affects only user 1
+        $budgetRepo->addExtraTokensToday(1, 50000);
+        self::assertSame(250000, $runner->dailyTokenBudget(1));
+        self::assertSame(200000, $runner->dailyTokenBudget(2));
+        self::assertSame(200000, $runner->dailyTokenBudget(0));
     }
 }

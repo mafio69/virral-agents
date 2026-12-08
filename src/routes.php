@@ -74,6 +74,7 @@ return function (App $app) {
             $group->post('/agent/approvals/{id}/decision', [ChatController::class, 'decideAgentApproval']);
             $group->get('/agent/audit', [ChatController::class, 'agentAudit']);
             $group->get('/agent/resources', [ChatController::class, 'agentResources']);
+            $group->post('/agent/budget/add', [ChatController::class, 'agentAddTokens']);
             $group->get('/agent/memory', [ChatController::class, 'agentMemoryList']);
             $group->post('/agent/memory', [ChatController::class, 'agentMemoryCreate']);
             $group->put('/agent/memory/{id}', [ChatController::class, 'agentMemoryUpdate']);

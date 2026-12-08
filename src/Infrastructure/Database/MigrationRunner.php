@@ -181,6 +181,15 @@ CREATE TABLE IF NOT EXISTS agent_memory (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS agent_memory_user_updated ON agent_memory (user_id, updated_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS agent_budget_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    extra_tokens INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS agent_budget_grants_user_day ON agent_budget_grants (user_id, day);
 SQL;
 
         $this->pdo->exec($sql);

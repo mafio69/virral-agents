@@ -193,6 +193,14 @@ export class ChatApi {
         return data;
     }
 
+    async addExtraAgentTokens() {
+        const data = await this.request('POST', '/agent/budget/add', {});
+        if (!data || typeof data.daily_token_budget !== 'number' || !Array.isArray(data.tools)) {
+            throw new ChatApiError('Nieprawidłowa odpowiedź zwiększenia limitu tokenów.', 0, 'invalid_app_response');
+        }
+        return data;
+    }
+
     async getAgentMemory() {
         const data = await this.request('GET', '/agent/memory');
         if (!data || !Array.isArray(data.items)) {

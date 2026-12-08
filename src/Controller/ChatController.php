@@ -107,6 +107,14 @@ final readonly class ChatController
         return JsonResponder::respond($response, $resources);
     }
 
+    public function agentAddTokens(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $resources = $this->chatService->addExtraAgentTokens($userId);
+
+        return JsonResponder::respond($response, $resources);
+    }
+
     public function agentMemoryList(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $userId = (int)$request->getAttribute('userId');

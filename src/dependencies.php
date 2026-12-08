@@ -196,6 +196,7 @@ return function (ContainerBuilder $containerBuilder) {
                     ? array_values($c->get('settings')['agent']['allowed_providers'])
                     : ['anthropic', 'google'],
                 agentMemoryRepository: $c->get(\App\Repository\AgentMemoryRepository::class),
+                agentBudgetRepository: $c->get(\App\Repository\AgentBudgetRepository::class),
             );
         },
         \App\Infrastructure\Search\SearchClientInterface::class => function (ContainerInterface $c) {
@@ -310,6 +311,7 @@ return function (ContainerBuilder $containerBuilder) {
                 $c->get(\App\Infrastructure\DataProtection\DataCipherInterface::class),
             );
         },
+        \App\Repository\AgentBudgetRepository::class => fn (ContainerInterface $c) => new \App\Repository\AgentBudgetRepository($c->get(PDO::class)),
         \App\Infrastructure\Tools\AgentMemorySaveTool::class => fn (ContainerInterface $c) => new \App\Infrastructure\Tools\AgentMemorySaveTool(
             $c->get(\App\Repository\AgentMemoryRepository::class),
         ),
@@ -344,6 +346,7 @@ return function (ContainerBuilder $containerBuilder) {
                 approvalRepository: $c->get(\App\Repository\AgentApprovalRepository::class),
                 auditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
                 memoryRepository: $c->get(\App\Repository\AgentMemoryRepository::class),
+                budgetRepository: $c->get(\App\Repository\AgentBudgetRepository::class),
             );
         },
         \App\Infrastructure\Approval\TelegramApprovalGateway::class => function (ContainerInterface $c) {

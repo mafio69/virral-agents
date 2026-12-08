@@ -15,6 +15,7 @@ use App\Infrastructure\AI\AgentToolClientInterface;
 use App\Infrastructure\Tools\ToolRegistry;
 use App\Repository\AgentApprovalRepository;
 use App\Repository\AgentAuditRepository;
+use App\Repository\AgentBudgetRepository;
 use App\Repository\AgentMemoryRepository;
 use App\Repository\ChatUsageRepository;
 use Psr\Log\LoggerInterface;
@@ -46,6 +47,7 @@ final readonly class AgentRunner
         private ?AgentApprovalRepository $approvalRepository = null,
         private ?AgentAuditRepository $auditRepository = null,
         private ?AgentMemoryRepository $memoryRepository = null,
+        private ?AgentBudgetRepository $budgetRepository = null,
     ) {
         $this->approvalPolicy = $approvalPolicy ?? new ApprovalPolicy(auditRepository: $auditRepository);
     }
@@ -60,9 +62,14 @@ final readonly class AgentRunner
         return !$this->registry->onlyRisk(ToolRisk::Read, ToolRisk::Write, ToolRisk::Destructive)->isEmpty();
     }
 
-    public function dailyTokenBudget(): int
+    public function dailyTokenBudget(int $userId = 0): int
     {
-        return $this->dailyTokenBudget;
+        if ($this->dailyTokenBudget <= 0) {
+            return 0;
+        }
+        $extra = $userId > 0 ? ($this->budgetRepository?->sumExtraTokensToday($userId) ?? 0) : 0;
+
+        return $this->dailyTokenBudget + $extra;
     }
 
     public function dailyWriteLimit(): int
@@ -310,17 +317,18 @@ final readonly class AgentRunner
         array $toolEvents = [],
     ): AiReply {
         $usedToday = $this->usageRepository?->sumTokensToday() ?? 0;
+        $effectiveBudget = $this->dailyTokenBudget($context->userId);
         $limit = max(1, $this->maxIterations);
 
         for ($iteration = $startIteration; $iteration < $limit; $iteration++) {
-            if ($this->dailyTokenBudget > 0 && ($usedToday + $runTokens) >= $this->dailyTokenBudget) {
+            if ($effectiveBudget > 0 && ($usedToday + $runTokens) >= $effectiveBudget) {
                 $this->logger?->warning('Agent daily token budget reached', [
                     'used_today' => $usedToday,
                     'run_tokens' => $runTokens,
-                    'budget' => $this->dailyTokenBudget,
+                    'budget' => $effectiveBudget,
                 ]);
                 return new AiReply(
-                    'Osiągnięto dzienny limit budżetu tokenów agenta. Spróbuj ponownie jutro lub zwiększ limit w konfiguracji.',
+                    'Osiągnięto dzienny limit budżetu tokenów agenta. Użyj przycisku „+50 tys. tok.” w pasku zasobów lub spróbuj ponownie jutro.',
                     usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
                     tools: $toolEvents,
                     tainted: $tainted,

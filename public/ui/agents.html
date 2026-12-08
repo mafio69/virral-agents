@@ -290,8 +290,11 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
     </header>
 
     <section class="agent-strip" aria-label="Wykorzystane zasoby i uprawnienia agenta">
-      <div id="agent-resource-bar" class="agent-resource-bar" aria-live="polite">
-        <span class="agent-res-pill">Wczytywanie zasobów agenta…</span>
+      <div class="agent-resource-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div id="agent-resource-bar" class="agent-resource-bar" aria-live="polite">
+          <span class="agent-res-pill">Wczytywanie zasobów agenta…</span>
+        </div>
+        <button type="button" id="agent-budget-add" class="btn btn-sm" title="Dodaj +50 000 tokenów do dzisiejszego limitu dla Twojego konta">+50 tys. tok.</button>
       </div>
       <div id="agent-perms-list" class="agent-perms-list" aria-label="Aktywne uprawnienia aplikacji"></div>
     </section>
@@ -447,6 +450,6 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-7"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-8"></script>
 </body>
 </html>

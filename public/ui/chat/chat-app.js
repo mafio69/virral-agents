@@ -1,6 +1,6 @@
 import { ChatPreferences } from './chat-preferences.js?v=20261013-6';
 import { enhanceModelPicker } from './chat-model-picker.js?v=20261015-picker';
-import { ChatApi } from './chat-api.js?v=20261208-my-agents-6';
+import { ChatApi } from './chat-api.js?v=20261208-my-agents-8';
 import { ChatController, handleComposerKey } from './chat-controller.js?v=20261208-my-agents-3';
 import { mountSearchDog } from './chat-search-dog.js?v=20261016-sniffing';
 import { ResearchModal } from './chat-research-modal.js?v=20261122-compact-modal';
@@ -687,6 +687,22 @@ async function refreshAgentResources(currentMessages = []) {
         }
     }
     void refreshAgentMemoryCount();
+}
+
+const budgetAddBtn = byId('agent-budget-add');
+if (budgetAddBtn) {
+    budgetAddBtn.addEventListener('click', async () => {
+        budgetAddBtn.disabled = true;
+        try {
+            cachedAgentResources = await controller.api.addExtraAgentTokens();
+            renderAgentResources(byId('agent-resource-bar'), byId('agent-perms-list'), cachedAgentResources, sumSessionTokens(controller.state.messages));
+            controller.update({ notice: 'Dodano +50 000 tokenów do Twojego dzisiejszego limitu agenta.', error: '' });
+        } catch (error) {
+            controller.update({ error: error?.message || 'Nie udało się dodać dodatkowych tokenów.', notice: '' });
+        } finally {
+            budgetAddBtn.disabled = false;
+        }
+    });
 }
 
 const promptsStore = new SavedPromptsStore();

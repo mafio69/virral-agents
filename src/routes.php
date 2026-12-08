@@ -30,6 +30,12 @@ return function (App $app) {
         return $response->withHeader('Content-Type', 'text/html; charset=UTF-8');
     });
 
+    $app->get('/agents', function ($request, $response) {
+        $response->getBody()->write(file_get_contents(__DIR__.'/../public/ui/agents.html'));
+
+        return $response->withHeader('Content-Type', 'text/html; charset=UTF-8');
+    });
+
     if ($development) {
         $app->get('/test-api', function ($request, $response) {
             $response->getBody()->write(file_get_contents(__DIR__.'/../resources/views/test-api.html'));
@@ -63,6 +69,11 @@ return function (App $app) {
             $group->post('/chats/{id}/messages', [ChatController::class, 'addMessage']);
             $group->post('/chats/{id}/messages/{messageId}/retry', [ChatController::class, 'retryMessage']);
             $group->post('/chats/{id}/messages/{messageId}/continue', [ChatController::class, 'continueMessage']);
+
+            // Agent approvals, audit log and resources
+            $group->post('/agent/approvals/{id}/decision', [ChatController::class, 'decideAgentApproval']);
+            $group->get('/agent/audit', [ChatController::class, 'agentAudit']);
+            $group->get('/agent/resources', [ChatController::class, 'agentResources']);
 
             // Research and diagnostics
             $group->get('/search/status', [ChatController::class, 'searchStatus']);

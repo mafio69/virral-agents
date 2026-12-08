@@ -12,6 +12,8 @@ final readonly class ProtectedFields
         'chat_messages' => ['content'],
         'chat_message_images' => ['data_url'],
         'tasks' => ['title', 'description'],
+        'agent_pending_approvals' => ['arguments_json', 'state_json'],
+        'agent_audit_log' => ['arguments_json', 'result_json'],
     ];
 
     public function __construct(private DataCipherInterface $cipher)
@@ -34,7 +36,7 @@ final readonly class ProtectedFields
             if (isset($row[$field])) {
                 $identity = $row + $bindings;
                 $binding = match ($table) {
-                    'chats', 'tasks' => ':owner:'.$identity['user_id'],
+                    'chats', 'tasks', 'agent_pending_approvals', 'agent_audit_log' => ':owner:'.$identity['user_id'],
                     'chat_messages' => ':chat:'.$identity['chat_id'].':role:'.$identity['role'],
                     default => '',
                 };

@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1b1d20">
+<title>Virral Agents — Moi Agenci</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--side-w:288px;--col:800px}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent);text-underline-offset:3px}
+a:hover{color:#74e2d7}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg.mark{width:28px;height:28px;flex:none;fill:none}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 14px;border-radius:10px;border:1px solid;border-color:var(--metal-edge);
+  background:var(--metal);box-shadow:var(--metal-shadow);color:var(--text);font-size:14px;font-weight:550;text-decoration:none;cursor:pointer;transition:filter .12s,transform .06s}
+.btn:hover{filter:brightness(1.12);color:var(--text)}
+.btn:active{filter:brightness(.92);box-shadow:inset 0 1px 3px rgba(0,0,0,.55);transform:translateY(.5px)}
+.btn:focus-visible,.btn-ghost:focus-visible,.chat-item:focus-visible,.help-sum:focus-visible,.home:focus-visible,.brand:focus-visible,.mode-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:disabled{opacity:.5;cursor:not-allowed;filter:none;transform:none}
+.btn-icon{width:36px;height:36px;padding:0}
+.btn-sm{height:28px;padding:0 10px;font-size:12.5px;border-radius:7px;gap:6px}
+.btn-sm svg{width:15px;height:15px}
+.btn-wide{width:100%;height:40px;justify-content:flex-start;padding:0 12px}
+.btn-silver{background:var(--metal-silver);
+  border-color:#eef0f2 #7d848c #666d75 #cfd4d9;color:#14171a;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 3px rgba(0,0,0,.5)}
+.btn-silver:hover{color:#14171a}
+.btn-ghost{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--faint);font-size:12.5px;font-weight:550;cursor:pointer}
+.btn-ghost:hover{background:rgba(255,255,255,.05);color:var(--text)}
+
+#app{display:flex;height:100dvh;width:100%}
+#sidebar{width:var(--side-w);flex:none;display:flex;flex-direction:column;min-height:0;background:var(--bg-side);border-right:1px solid var(--line-soft);overflow:hidden;transition:margin-left .22s ease,transform .22s ease}
+.main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.scrim{display:none}
+@media (min-width:861px){#app[data-sidebar=closed] #sidebar{margin-left:calc(var(--side-w) * -1)}}
+
+.side-head{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 10px 16px}
+.brand{display:flex;align-items:center;gap:9px;color:var(--text);text-decoration:none;font-weight:650;font-size:16px;letter-spacing:-.01em;border-radius:8px}
+.brand:hover{color:var(--text)}
+.brand b{color:var(--accent);font-weight:650}
+.mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 12px 10px}
+.mode-tab{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13px;font-weight:600;text-decoration:none;transition:background .12s,color .12s,border-color .12s}
+.mode-tab:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.mode-tab[aria-current=page]{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+#new-chat{margin:0 12px 6px;width:calc(100% - 24px)}
+#chat-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 12px;scrollbar-width:thin;scrollbar-color:#3a3e44 transparent}
+#chat-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.group-label{margin:16px 10px 6px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.chat-item{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);text-align:left;cursor:pointer}
+.chat-item::before{content:"";width:6px;height:6px;border-radius:50%;background:transparent;flex:none}
+.chat-item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-item:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.chat-item[aria-current=true]{background:var(--accent-soft);color:var(--text)}
+.chat-item[aria-current=true]::before{background:var(--accent)}
+.side-foot{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;border-top:1px solid var(--line-soft)}
+.home{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 8px;border-radius:8px;color:var(--muted);text-decoration:none}
+.home:hover{background:rgba(255,255,255,.04);color:var(--text)}
+
+.top{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 20px;border-bottom:1px solid var(--line-soft);border-top:2px solid var(--accent)}
+.open-side{display:none}
+#app[data-sidebar=closed] .open-side{display:inline-flex}
+.agent-mode-badge{flex:none;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent-line)}
+#chat-title{flex:1;min-width:0;margin:0;font-size:15.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picks{display:flex;gap:8px;min-width:0}
+.select{position:relative;display:flex;align-items:center;gap:8px;min-width:0;height:36px;padding:0 10px;border-radius:10px;border:1px solid;border-color:var(--metal-edge);background:var(--metal);box-shadow:var(--metal-shadow);color:var(--muted)}
+.select:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.select svg{width:16px;height:16px}
+.select select{appearance:none;-webkit-appearance:none;min-width:0;width:100%;height:100%;padding:0 18px 0 0;border:0;outline:0;background:transparent;color:var(--text);font-size:13.5px;font-weight:500;text-overflow:ellipsis;cursor:pointer}
+.select select option{background:#1f2124;color:var(--text)}
+.select .caret{position:absolute;right:8px;width:14px;height:14px;pointer-events:none}
+.select.conn{width:176px}
+.select.model{width:min(280px,32vw)}
+.model-picker-button{display:block;min-width:0;width:100%;height:100%;padding:0 18px 0 0;border:0;background:transparent;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px;cursor:pointer}
+.model-picker-popup{position:fixed;z-index:100;overflow:auto;padding:6px;border:1px solid var(--metal-edge);border-radius:10px;background:#1f2124;box-shadow:0 8px 28px #0008}
+.model-picker-popup[hidden]{display:none}
+.model-picker-popup button{display:block;width:100%;padding:10px;border:0;border-radius:6px;background:transparent;color:var(--text);text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.model-picker-popup button:hover,.model-picker-popup button:focus{background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px}
+.model-picker-popup button[aria-selected=true]{font-weight:700}
+
+/* Pasek zasobów i uprawnień agenta */
+.agent-strip{display:flex;flex-direction:column;gap:6px;padding:8px 20px;background:#17191c;border-bottom:1px solid var(--line-soft);font-size:12px}
+.agent-resource-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;color:var(--muted)}
+.agent-res-pill{font-family:var(--mono);font-size:11.5px;color:var(--text)}
+.agent-meter{display:inline-block;width:96px;height:6px;border-radius:999px;background:#2a2e33;overflow:hidden;vertical-align:middle}
+.agent-meter-fill{display:block;height:100%;background:var(--accent);transition:width .2s ease}
+.agent-resource-bar[data-level=warn] .agent-meter-fill{background:#e0a458}
+.agent-resource-bar[data-level=danger] .agent-meter-fill{background:#e06c65}
+.agent-perms-list{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.agent-perm-chip{padding:1px 8px;border-radius:999px;font:500 11.5px var(--mono);border:1px solid var(--line);background:#202428;color:var(--muted)}
+.agent-perm-chip.agent-perm-read{border-color:var(--accent-line);color:var(--accent);background:var(--accent-soft)}
+.agent-perm-chip.agent-perm-write{border-color:#6e5630;color:#ecc07b;background:#2a2318}
+.agent-perm-empty{color:var(--faint)}
+
+#chat-messages{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:#3a3e44 transparent}
+.thread{width:100%;max-width:var(--col);margin:0 auto;padding:28px 24px 20px;display:flex;flex-direction:column;gap:30px}
+.msg.user{align-self:flex-end;max-width:min(82%,640px);padding:10px 15px;background:var(--field);border:1px solid var(--line);border-radius:16px 16px 4px 16px;white-space:normal;overflow-wrap:anywhere}
+.msg.ai{display:grid;grid-template-columns:28px minmax(0,1fr);gap:14px}
+.msg.ai .body{min-width:0}
+.prose{font-size:15.5px;line-height:1.72;overflow-wrap:anywhere}
+.prose>:first-child{margin-top:0}
+.prose p{margin:0 0 .95em}
+.prose h2{margin:1.5em 0 .5em;font-size:1.2em;line-height:1.3;font-weight:650;letter-spacing:-.01em}
+.prose ul,.prose ol{margin:0 0 1em;padding-left:1.35em}
+.prose li{margin:.3em 0}
+.prose li::marker{color:var(--faint)}
+.prose blockquote{margin:1.1em 0;padding:.15em 0 .15em 1.1em;border-left:2px solid #484d54;color:var(--muted)}
+.prose blockquote p{margin:0}
+.prose code{padding:2px 6px;border-radius:6px;background:#2a2d31;font:.88em var(--mono);color:#e9e3d6}
+.table-wrap{margin:1.1em 0;overflow-x:auto;border:1px solid var(--line);border-radius:12px;scrollbar-width:thin}
+.table-wrap table{width:100%;min-width:520px;border-collapse:collapse;font-size:14px;line-height:1.5}
+.table-wrap th{padding:9px 14px;text-align:left;font-size:12.5px;font-weight:600;color:var(--muted);background:#202326}
+.table-wrap td{padding:9px 14px;border-top:1px solid var(--line-soft);vertical-align:top}
+.table-wrap td code{white-space:nowrap}
+.code{margin:1.1em 0;border:1px solid var(--line);border-radius:12px;background:#141618;overflow:hidden}
+.code-head{display:flex;align-items:center;justify-content:space-between;padding:5px 6px 5px 14px;background:#1a1c1f;border-bottom:1px solid var(--line-soft)}
+.lang{font:600 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.code pre{margin:0;padding:14px 16px;overflow-x:auto;font:13.5px/1.65 var(--mono);color:#dcd6ca;tab-size:4;scrollbar-width:thin;scrollbar-color:#3a3e44 transparent}
+.code pre code{padding:0;background:none;font:inherit;color:inherit}
+.msg-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 0 -9px}
+.msg-usage{font-size:12px;color:var(--faint);padding:0 8px;user-select:none}
+.msg-tool{font-size:12px;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:999px;padding:2px 9px;user-select:none}
+.agent-approval-card{margin:12px 0 6px;padding:12px 14px;border:1px solid var(--accent-line);border-radius:12px;background:#202428}
+.agent-approval-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:14px}
+.agent-approval-params{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 10px;font-size:13px}
+.agent-approval-params dt{color:var(--faint);font-weight:600}
+.agent-approval-params dd{margin:0;color:var(--text);overflow-wrap:anywhere}
+.agent-approval-actions{display:flex;flex-wrap:wrap;gap:8px}
+.agent-approval-status{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.audit-dialog{width:min(760px,94vw)}
+.audit-badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--line);background:#262a2e;color:var(--muted)}
+.audit-badge.audit-allow{color:#86d1c6;border-color:#2f6b63;background:#1a2d2b}
+.audit-badge.audit-deny,.audit-badge.audit-blocked{color:#f0a39a;border-color:#723b36;background:#2e1d1c}
+.audit-empty{margin:12px 0;color:var(--muted);font-size:14px}
+
+.empty{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px 24px;text-align:center}
+.empty svg.mark{width:52px;height:52px}
+.empty h2{margin:8px 0 0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.empty p{margin:0;max-width:460px;color:var(--muted)}
+.suggest{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
+#app[data-state=empty] .thread{display:none}
+#app[data-state=empty] .empty{display:flex}
+
+.dock{flex:none;padding:6px 24px calc(14px + env(safe-area-inset-bottom))}
+.dock-in{max-width:var(--col);margin:0 auto;display:flex;flex-direction:column;gap:8px}
+#chat-status{min-height:18px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--muted);text-align:center}
+#chat-status[data-kind=error]{color:var(--danger)}
+#chat-status[data-kind=busy]::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid #4a5056;border-top-color:var(--accent);animation:spin .8s linear infinite}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:8px 8px 8px 16px;background:var(--field);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:border-color .15s,box-shadow .15s}
+.composer-model{margin:0 0 6px 16px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.composer:focus-within{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft),0 8px 24px rgba(0,0,0,.25)}
+#chat-input{flex:1;min-width:0;min-height:40px;max-height:200px;padding:8px 0;resize:none;border:0;outline:0;background:transparent;font-size:15.5px;line-height:24px;overflow-y:auto;scrollbar-width:thin}
+#chat-input::placeholder{color:#8f8b83}
+#chat-input:disabled{cursor:not-allowed}
+#send-button{flex:none;width:40px;height:40px;padding:0;border-radius:12px}
+#send-button:disabled{opacity:.45}
+#app[data-state=pending] #send-button:disabled{opacity:.85}
+.send-spin{display:none;width:16px;height:16px;border-radius:50%;border:2px solid rgba(0,0,0,.22);border-top-color:#14171a;animation:spin .8s linear infinite}
+#app[data-state=pending] .send-spin{display:block}
+#app[data-state=pending] .send-ico{display:none}
+.hint{margin:0;text-align:center;font-size:12px;color:var(--faint)}
+.hint kbd{font:inherit;font-weight:600;color:var(--muted)}
+.gate{display:none}
+.gate .panel{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 16px;background:var(--field);border:1px solid var(--line);border-radius:18px}
+.gate p{margin:0;color:var(--muted)}
+#app[data-state=loggedout] .gate{display:block}
+#app[data-state=loggedout] .composer,#app[data-state=loggedout] .hint{display:none}
+.pending-reply{color:var(--muted);font-size:13px}
+.msg-chip{align-self:center;max-width:86%;margin:0;padding:3px 14px;border:1px dashed var(--line);border-radius:999px;background:var(--field);color:var(--faint);font-size:12px;text-align:center}
+.image-preview:empty{display:none}
+.image-preview{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 6px;padding:8px 10px;background:var(--field);border:1px solid var(--line);border-radius:12px;font-size:13px}
+.image-preview img{width:64px;height:52px;object-fit:contain;border-radius:6px}
+.attachment-item{display:inline-flex;align-items:center;gap:8px;max-width:100%}
+.message-image{display:block;max-width:min(100%,420px);max-height:360px;object-fit:contain;margin:0 0 12px;border-radius:10px}
+#attach-image{flex:none}
+[hidden]{display:none!important}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:860px){
+  #sidebar{position:fixed;inset:0 auto 0 0;z-index:20;width:min(86vw,320px);transform:translateX(-100%);box-shadow:8px 0 40px rgba(0,0,0,.5)}
+  #app[data-sidebar=open] #sidebar{transform:none}
+  #app[data-sidebar=open] .scrim{display:block;position:fixed;inset:0;z-index:19;background:rgba(5,6,7,.6)}
+  .open-side{display:inline-flex}
+  .top{flex-wrap:wrap;gap:8px;padding:8px 12px;min-height:0}
+  #chat-title{order:1}
+  .picks{order:2;width:100%}
+  .select.conn{flex:0 1 38%;width:auto}
+  .select.model{flex:1 1 0;width:auto}
+  .agent-strip{padding:8px 12px}
+  .thread{padding:18px 14px 12px;gap:24px}
+  .msg.ai{grid-template-columns:minmax(0,1fr)}
+  .msg.ai .avatar{display:none}
+  .msg.user{max-width:90%}
+  .dock{padding:4px 12px calc(10px + env(safe-area-inset-bottom))}
+  #chat-input{font-size:16px}
+}
+</style>
+<link rel="stylesheet" href="/ui/theme.css">
+<link rel="stylesheet" href="/ui/chat/chat-search-dog.css?v=20261016-sniffing">
+<link rel="stylesheet" href="/ui/chat/chat-research.css?v=20261122-compact-modal">
+</head>
+<body data-mode="agent">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs><linearGradient id="g-mark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f45"/><stop offset="1" stop-color="#22262a"/></linearGradient></defs>
+  <symbol id="i-mark" viewBox="0 0 28 28"><rect x=".75" y=".75" width="26.5" height="26.5" rx="8" fill="url(#g-mark)" stroke="#4a5057" stroke-width="1.5"/><path d="M8.5 9.5l5.5 10 5.5-10" fill="none" stroke="#3cc8bc" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+</svg>
+
+<div id="app" data-sidebar="" data-state="empty">
+  <aside id="sidebar" aria-label="Sesje agentów">
+    <div class="side-head">
+      <a class="brand" id="brand-link" href="/" aria-label="Virral Agents — strona główna">
+        <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+        <span>Virral<b>Agents</b></span>
+      </a>
+      <button type="button" class="btn btn-icon" data-toggle-sidebar aria-controls="sidebar" aria-expanded="true" aria-label="Zwiń panel">
+        <svg class="i" aria-hidden="true"><use href="#i-panel"/></svg>
+      </button>
+    </div>
+
+    <nav class="mode-tabs" aria-label="Tryb pracy">
+      <a class="mode-tab" href="/chat">Czat</a>
+      <a class="mode-tab" href="/agents" aria-current="page">Moi Agenci</a>
+    </nav>
+
+    <button type="button" class="btn btn-wide" id="new-chat">
+      <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Nowa sesja agenta</span>
+    </button>
+
+    <section class="research-shelf" aria-label="Źródła rozmowy" hidden>
+      <button type="button" id="research-open-side" class="btn btn-wide" aria-haspopup="dialog">Wyniki i źródła <span id="research-count">0</span></button>
+      <button type="button" id="research-clear-side" class="btn btn-sm research-clear-side" disabled>Wyczyść wyniki</button>
+      <ul id="research-source-list"></ul>
+    </section>
+
+    <nav id="chat-list" aria-label="Lista sesji agenta"></nav>
+
+    <div class="side-foot">
+      <a class="home" id="home-link" href="/"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Strona główna</span></a>
+    </div>
+  </aside>
+  <div class="scrim" data-toggle-sidebar></div>
+
+  <main class="main">
+    <header class="top">
+      <button type="button" class="btn btn-icon open-side" data-toggle-sidebar aria-controls="sidebar" aria-expanded="false" aria-label="Otwórz panel">
+        <svg class="i" aria-hidden="true"><use href="#i-menu"/></svg>
+      </button>
+      <span class="agent-mode-badge">Tryb agenta</span>
+      <h1 id="chat-title">Nowa sesja agenta</h1>
+      <div class="picks">
+        <label class="select conn">
+          <span class="sr-only">Połączenie</span>
+          <svg class="i" aria-hidden="true"><use href="#i-plug"/></svg>
+          <select id="chat-connection" aria-label="Aktywne połączenie"><option value="ovh">OVH</option><option value="zai">Z.ai / GLM</option></select>
+          <svg class="i caret" aria-hidden="true"><use href="#i-caret"/></svg>
+        </label>
+        <label class="select model">
+          <span class="sr-only">Model AI</span>
+          <svg class="i" aria-hidden="true"><use href="#i-chip"/></svg>
+          <select id="chat-model" disabled><option value="">Model domyślny</option></select>
+          <svg class="i caret" aria-hidden="true"><use href="#i-caret"/></svg>
+        </label>
+      </div>
+    </header>
+
+    <section class="agent-strip" aria-label="Wykorzystane zasoby i uprawnienia agenta">
+      <div id="agent-resource-bar" class="agent-resource-bar" aria-live="polite">
+        <span class="agent-res-pill">Wczytywanie zasobów agenta…</span>
+      </div>
+      <div id="agent-perms-list" class="agent-perms-list" aria-label="Aktywne uprawnienia aplikacji"></div>
+    </section>
+
+    <div id="chat-messages" role="log" aria-live="polite" aria-relevant="additions" tabindex="-1">
+      <div class="empty">
+        <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+        <h2>Moi Agenci</h2>
+        <p>Tylko tutaj wybrane modele mają uprawnienia do Twoich aplikacji. Akcje zapisu (Write) zawsze wymagają Twojej zgody Allow / Deny.</p>
+        <div class="suggest">
+          <button type="button" class="btn btn-sm" data-suggest="Jakie mam zadania na dziś w Todoist?">Zadania na dziś (Todoist)</button>
+          <button type="button" class="btn btn-sm" data-suggest="Dodaj w Todoist zadanie: Kupić kawę jutro">Dodaj zadanie (ASK)</button>
+        </div>
+      </div>
+      <div class="thread" id="thread"></div>
+    </div>
+
+    <footer class="dock">
+      <div class="dock-in">
+        <div id="chat-status" role="status" aria-live="polite"></div>
+        <div id="image-preview" class="image-preview" aria-live="polite"></div>
+        <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp,.txt,.md,.markdown,.csv,.json,.xml,.yaml,.yml,.log,.ini,.conf,.php,.js,.mjs,.ts,.py,.sh,.sql,.html,.css,text/plain,text/markdown,text/csv,application/json" hidden>
+        <p id="composer-model" class="composer-model" role="status" aria-live="polite" hidden></p>
+
+        <div id="search-panel" class="search-controls search-panel" hidden>
+          <div class="search-row">
+            <label class="sr-only" for="search-query">Szukaj stron · ASK</label>
+            <input id="search-query" type="text" maxlength="1000" placeholder="Szukaj stron WWW (tylko publiczne informacje)" autocomplete="off">
+            <button id="search-send" type="button" class="btn btn-sm" disabled>Szukaj</button>
+            <button type="button" id="search-more" class="btn btn-sm" aria-expanded="false" aria-controls="search-more-panel">Filtry</button>
+          </div>
+          <div class="search-meta">
+            <label class="search-mode-toggle"><input type="checkbox" id="search-ephemeral"> Doraźne</label>
+            <label class="research-mode"><input type="checkbox" id="research-mode"> AI może prosić o WWW (ASK)</label>
+          </div>
+          <div id="search-more-panel" class="search-more-panel" hidden>
+            <span class="filter-group"><label for="filter-exclude">Bez:</label><span id="chips-exclude" class="chips"></span><input id="filter-exclude" type="text" maxlength="64"></span>
+            <span class="filter-group"><label for="filter-must">Musi zawierać:</label><span id="chips-must" class="chips"></span><input id="filter-must" type="text" maxlength="64"></span>
+            <span class="filter-group"><label for="filter-phrase">Dokładna fraza:</label><input id="filter-phrase" type="text" maxlength="100"></span>
+            <span class="filter-group"><label for="filter-site">Strona:</label><input id="filter-site" type="text" maxlength="64"></span>
+          </div>
+        </div>
+        <div id="search-dog" hidden></div>
+
+        <div class="dock-tools">
+          <button type="button" id="agent-audit-open" class="btn btn-sm" aria-haspopup="dialog">Dziennik akcji</button>
+          <button type="button" id="search-toggle" class="btn btn-sm" aria-expanded="false" aria-controls="search-panel">WWW / Szukaj</button>
+          <button type="button" id="research-open" class="btn btn-sm research-open" aria-haspopup="dialog">Źródła (<span id="research-open-count">0</span>)</button>
+        </div>
+
+        <form id="chat-form" class="composer" autocomplete="off">
+          <button type="button" id="attach-image" class="btn btn-icon composer-plus" disabled title="Dodaj obraz lub plik tekstowy" aria-label="Dodaj obraz lub plik tekstowy">
+            <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+          </button>
+          <label class="sr-only" for="chat-input">Polecenie dla agenta</label>
+          <textarea id="chat-input" disabled rows="1" placeholder="Wydaj polecenie agentowi…" enterkeyhint="send"></textarea>
+          <button type="submit" id="send-button" class="btn btn-silver" aria-label="Wyślij" disabled>
+            <svg class="i send-ico" aria-hidden="true" style="stroke-width:2.4"><use href="#i-send"/></svg>
+            <span class="send-spin" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <div class="gate" id="login-gate">
+          <div class="panel">
+            <p>Sesja wygasła. Zaloguj się, aby korzystać z zakładki Moi Agenci.</p>
+            <a class="btn btn-silver" href="/#login">Zaloguj się</a>
+          </div>
+        </div>
+
+        <p class="hint"><kbd>Enter</kbd> — wyślij · <kbd>Shift+Enter</kbd> — nowa linia</p>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<dialog id="research-dialog" class="research-dialog" aria-labelledby="research-summary">
+  <header class="research-dialog-head">
+    <h2 id="research-summary">Źródła</h2>
+    <button type="button" id="research-close" class="btn btn-icon" aria-label="Zamknij wyniki">×</button>
+  </header>
+  <div id="research-body" class="research-body" aria-live="polite"></div>
+  <footer id="research-foot" class="research-dialog-foot">
+    <button type="button" id="research-new-chat" class="btn btn-sm" disabled>Nowa sesja</button>
+    <button type="button" id="research-new-prompt" class="btn btn-sm" disabled>Nowy prompt</button>
+    <button type="button" id="research-continue" class="btn btn-silver btn-sm" disabled>Kontynuuj</button>
+  </footer>
+</dialog>
+
+<dialog id="agent-audit-dialog" class="research-dialog audit-dialog" aria-labelledby="agent-audit-title">
+  <header class="research-dialog-head">
+    <h2 id="agent-audit-title">Dziennik akcji agenta</h2>
+    <button type="button" id="agent-audit-close" class="btn btn-icon" aria-label="Zamknij dziennik akcji">×</button>
+  </header>
+  <div id="agent-audit-body" class="research-body" aria-live="polite"></div>
+  <footer class="research-dialog-foot">
+    <button type="button" id="agent-audit-refresh" class="btn btn-sm">Odśwież</button>
+  </footer>
+</dialog>
+
+<script src="/ui/lib/marked.umd.js"></script>
+<script src="/ui/lib/purify.min.js"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents"></script>
+</body>
+</html>

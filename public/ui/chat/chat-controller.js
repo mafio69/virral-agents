@@ -19,9 +19,10 @@ function deliveryFailureDetail(error) {
  * The view subscribes to updates and calls these methods for user actions.
  */
 export class ChatController {
-    constructor(api, onChange = () => {}, preferences = { read: () => ({ connection: '', models: {} }), save: () => {} }, initialConnections = []) {
+    constructor(api, onChange = () => {}, preferences = { read: () => ({ connection: '', models: {} }), save: () => {} }, initialConnections = [], chatMode = '') {
         this.api = api;
         this.preferences = preferences;
+        this.chatMode = chatMode === 'chat' || chatMode === 'agent' ? chatMode : '';
         this.modelsVersion = 0;
         this.onChange = onChange;
         this.selectionVersion = 0;
@@ -46,7 +47,7 @@ export class ChatController {
 
     async load() {
         this.update({ loading: true, error: '' });
-        const chats = this.api.listChats().then(items => {
+        const chats = (this.chatMode ? this.api.listChats(this.chatMode) : this.api.listChats()).then(items => {
             this.update({ chats: items, authenticated: true, loading: false });
         }).catch(error => {
             this.update({
@@ -257,7 +258,11 @@ export class ChatController {
             if (!this.state.activeChat) {
                 const titleSource = draftText || attachment?.name || content || 'Analiza obrazu';
                 const title = Array.from(titleSource.split(/\r?\n/, 1)[0]).slice(0, 72).join('');
-                const chat = await this.api.createChat({ title, model: this.state.selectedModel });
+                const chat = await this.api.createChat({
+                    title,
+                    model: this.state.selectedModel,
+                    ...(this.chatMode === 'agent' ? { mode: 'agent' } : {}),
+                });
                 this.update({
                     activeChat: chat,
                     selectedModel: chat.model || this.state.selectedModel,

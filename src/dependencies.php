@@ -189,6 +189,9 @@ return function (ContainerBuilder $containerBuilder) {
                 historyCompactor: new \App\Service\HistoryCompactor((int) ($c->get('settings')['chat']['context_recent_turns'] ?? \App\Service\HistoryCompactor::DEFAULT_RECENT_TURNS)),
                 langfuse: $c->get(\App\Observability\LangfuseTrace::class),
                 chatUsageRepository: $c->get(\App\Repository\ChatUsageRepository::class),
+                agentRunner: $c->get(\App\Service\AgentRunner::class),
+                agentApprovalRepository: $c->get(\App\Repository\AgentApprovalRepository::class),
+                agentAuditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
             );
         },
         \App\Infrastructure\Search\SearchClientInterface::class => function (ContainerInterface $c) {
@@ -199,16 +202,43 @@ return function (ContainerBuilder $containerBuilder) {
             $key = $c->get('settings')['todoist']['key'] ?? '';
             return new \App\Infrastructure\Tools\TodoistFindTasksTool($key);
         },
+        \App\Infrastructure\Tools\TodoistAddTaskTool::class => function (ContainerInterface $c) {
+            $key = $c->get('settings')['todoist']['key'] ?? '';
+            return new \App\Infrastructure\Tools\TodoistAddTaskTool($key);
+        },
         \App\Infrastructure\Tools\ToolRegistry::class => function (ContainerInterface $c) {
             $tools = [
                 new \App\Infrastructure\Tools\WebSearchTool(),
                 new \App\Infrastructure\Tools\WebFetchTool(),
             ];
-            $todoist = $c->get(\App\Infrastructure\Tools\TodoistFindTasksTool::class);
-            if ($todoist->isConfigured()) {
-                $tools[] = $todoist;
+            $todoistFind = $c->get(\App\Infrastructure\Tools\TodoistFindTasksTool::class);
+            if ($todoistFind->isConfigured()) {
+                $tools[] = $todoistFind;
+            }
+            $todoistAdd = $c->get(\App\Infrastructure\Tools\TodoistAddTaskTool::class);
+            if ($todoistAdd->isConfigured()) {
+                $tools[] = $todoistAdd;
             }
             return new \App\Infrastructure\Tools\ToolRegistry($tools);
+        },
+        \App\Repository\AgentApprovalRepository::class => function (ContainerInterface $c) {
+            return new \App\Repository\AgentApprovalRepository(
+                $c->get(PDO::class),
+                $c->get(\App\Infrastructure\DataProtection\DataCipherInterface::class),
+            );
+        },
+        \App\Repository\AgentAuditRepository::class => function (ContainerInterface $c) {
+            return new \App\Repository\AgentAuditRepository(
+                $c->get(PDO::class),
+                $c->get(\App\Infrastructure\DataProtection\DataCipherInterface::class),
+            );
+        },
+        \App\Service\ApprovalPolicy::class => function (ContainerInterface $c) {
+            $agent = $c->get('settings')['agent'] ?? [];
+            return new \App\Service\ApprovalPolicy(
+                dailyWriteLimit: (int) ($agent['daily_write_limit'] ?? \App\Service\ApprovalPolicy::DEFAULT_DAILY_WRITE_LIMIT),
+                auditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
+            );
         },
         \App\Service\AgentRunner::class => function (ContainerInterface $c) {
             $agent = $c->get('settings')['agent'] ?? [];
@@ -218,6 +248,9 @@ return function (ContainerBuilder $containerBuilder) {
                 dailyTokenBudget: (int) ($agent['daily_token_budget'] ?? \App\Service\AgentRunner::DEFAULT_DAILY_TOKEN_BUDGET),
                 usageRepository: $c->get(\App\Repository\ChatUsageRepository::class),
                 logger: $c->get(LoggerInterface::class),
+                approvalPolicy: $c->get(\App\Service\ApprovalPolicy::class),
+                approvalRepository: $c->get(\App\Repository\AgentApprovalRepository::class),
+                auditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
             );
         },
         \App\Service\ChatReplyGeneratorInterface::class => function (ContainerInterface $c) {

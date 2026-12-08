@@ -70,8 +70,9 @@ export class ChatApi {
         }
     }
 
-    async listChats() {
-        const chats = await this.request('GET', '/chats');
+    async listChats(mode = '') {
+        const suffix = mode === 'chat' || mode === 'agent' ? '?mode=' + encodeURIComponent(mode) : '';
+        const chats = await this.request('GET', '/chats' + suffix);
         if (!Array.isArray(chats)) {
             throw new ChatApiError('Nieprawidłowa lista rozmów.');
         }
@@ -102,10 +103,11 @@ export class ChatApi {
         return chat;
     }
 
-    async createChat({ title, model }) {
+    async createChat({ title, model, mode } = {}) {
         const chat = await this.request('POST', '/chats', {
             title,
             ...(model ? { model } : {}),
+            ...(mode === 'agent' ? { mode: 'agent' } : {}),
         });
         if (!chat || !Number.isInteger(chat.id)) {
             throw new ChatApiError('Nie udało się utworzyć rozmowy.');
@@ -160,6 +162,32 @@ export class ChatApi {
         const data = await this.request(route[0], '/research' + route[1] + '?chat_id=' + scope, payload);
         if (!data || !Array.isArray(data.results) || !Array.isArray(data.sources) || !Array.isArray(data.actions)) {
             throw new ChatApiError('Nieprawidłowy stan źródeł.');
+        }
+        return data;
+    }
+
+    async decideAgentApproval(approvalId, decision) {
+        const id = this.chatId(approvalId);
+        const data = await this.request('POST', '/agent/approvals/' + id + '/decision', { decision });
+        if (!data || !data.message || typeof data.message.content !== 'string') {
+            throw new ChatApiError('Nieprawidłowa odpowiedź decyzji agenta.', 0, 'invalid_app_response');
+        }
+        return data;
+    }
+
+    async getAgentAudit(limit = 50) {
+        const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 50;
+        const data = await this.request('GET', '/agent/audit?limit=' + safeLimit);
+        if (!data || !Array.isArray(data.entries)) {
+            throw new ChatApiError('Nieprawidłowy dziennik akcji agenta.', 0, 'invalid_app_response');
+        }
+        return data.entries;
+    }
+
+    async getAgentResources() {
+        const data = await this.request('GET', '/agent/resources');
+        if (!data || typeof data.tokens_today !== 'number' || !Array.isArray(data.tools)) {
+            throw new ChatApiError('Nieprawidłowe dane zasobów agenta.', 0, 'invalid_app_response');
         }
         return data;
     }

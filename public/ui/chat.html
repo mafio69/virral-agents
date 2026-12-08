@@ -49,6 +49,10 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 .brand{display:flex;align-items:center;gap:9px;color:var(--text);text-decoration:none;font-weight:650;font-size:16px;letter-spacing:-.01em;border-radius:8px}
 .brand:hover{color:var(--text)}
 .brand b{color:var(--accent);font-weight:650}
+.mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 12px 10px}
+.mode-tab{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13px;font-weight:600;text-decoration:none;transition:background .12s,color .12s,border-color .12s}
+.mode-tab:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.mode-tab[aria-current=page]{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
 #new-chat{margin:0 12px 6px;width:calc(100% - 24px)}
 #chat-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 12px;scrollbar-width:thin;scrollbar-color:#3a3e44 transparent}
 #chat-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
@@ -117,6 +121,18 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 .msg-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 0 -9px}
 .msg-usage{font-size:12px;color:var(--faint);padding:0 8px;user-select:none}
 .msg-tool{font-size:12px;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:999px;padding:2px 9px;user-select:none}
+.agent-approval-card{margin:12px 0 6px;padding:12px 14px;border:1px solid var(--accent-line);border-radius:12px;background:#202428}
+.agent-approval-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:14px}
+.agent-approval-params{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 10px;font-size:13px}
+.agent-approval-params dt{color:var(--faint);font-weight:600}
+.agent-approval-params dd{margin:0;color:var(--text);overflow-wrap:anywhere}
+.agent-approval-actions{display:flex;flex-wrap:wrap;gap:8px}
+.agent-approval-status{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.audit-dialog{width:min(760px,94vw)}
+.audit-badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--line);background:#262a2e;color:var(--muted)}
+.audit-badge.audit-allow{color:#86d1c6;border-color:#2f6b63;background:#1a2d2b}
+.audit-badge.audit-deny,.audit-badge.audit-blocked{color:#f0a39a;border-color:#723b36;background:#2e1d1c}
+.audit-empty{margin:12px 0;color:var(--muted);font-size:14px}
 [data-done] .ico-copy{color:var(--accent)}
 .typing{display:inline-flex;gap:5px;padding:12px 0}
 .typing i{width:7px;height:7px;border-radius:50%;background:#6c7279;animation:pulse 1.2s ease-in-out infinite}
@@ -242,7 +258,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 <link rel="stylesheet" href="/ui/chat/chat-search-dog.css?v=20261016-sniffing">
 <link rel="stylesheet" href="/ui/chat/chat-research.css?v=20261122-compact-modal">
 </head>
-<body>
+<body data-mode="chat">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs><linearGradient id="g-mark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f45"/><stop offset="1" stop-color="#22262a"/></linearGradient></defs>
@@ -271,6 +287,11 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
         <svg class="i" aria-hidden="true"><use href="#i-panel"/></svg>
       </button>
     </div>
+
+    <nav class="mode-tabs" aria-label="Tryb pracy">
+      <a class="mode-tab" href="/chat" aria-current="page">Czat</a>
+      <a class="mode-tab" href="/agents">Moi Agenci</a>
+    </nav>
 
     <button type="button" class="btn btn-wide" id="new-chat">
       <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Nowa rozmowa</span>
@@ -438,8 +459,19 @@ echo "Cześć";
   </footer>
 </dialog>
 
+<dialog id="agent-audit-dialog" class="research-dialog audit-dialog" aria-labelledby="agent-audit-title">
+  <header class="research-dialog-head">
+    <h2 id="agent-audit-title">Dziennik akcji agenta</h2>
+    <button type="button" id="agent-audit-close" class="btn btn-icon" aria-label="Zamknij dziennik akcji">×</button>
+  </header>
+  <div id="agent-audit-body" class="research-body" aria-live="polite"></div>
+  <footer class="research-dialog-foot">
+    <button type="button" id="agent-audit-refresh" class="btn btn-sm">Odśwież</button>
+  </footer>
+</dialog>
+
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261206-agent-tools"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents"></script>
 </body>
 </html>

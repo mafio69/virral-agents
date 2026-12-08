@@ -10,6 +10,7 @@ final readonly class CreateChatInput
         public int $userId,
         public string $title,
         public ?string $model = null,
+        public string $mode = 'chat',
     ) {
     }
 }

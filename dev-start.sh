@@ -4,7 +4,8 @@ set -euo pipefail
 usage() {
     printf '%s\n' 'Użycie: ./dev-start.sh [--dry-run]   (development)' \
         '        ./prod-start.sh [--dry-run]  (produkcja)' \
-        'Uruchamiaj z głównego katalogu repozytorium. Skrypt nie odczytuje .env.'
+        'Uruchamiaj z głównego katalogu repozytorium.' \
+        'Wymaga ścieżki do docker-compose wyszukiwarki: SEARCH_COMPOSE_FILE_DEV (dev) lub SEARCH_COMPOSE_FILE_PROD (prod) (ew. SEARCH_COMPOSE_FILE).'
 }
 
 mode=''
@@ -30,6 +31,93 @@ for file in docker-compose.yml docker-compose.prod.yml; do
         exit 1
     fi
 done
+
+env_file="${DEV_START_ENV_FILE:-.env}"
+
+read_env_key() {
+    local key="$1"
+    if [[ ! -f "$env_file" ]]; then
+        return 0
+    fi
+    local line
+    line="$(grep -E "^[[:space:]]*${key}=" "$env_file" | tail -n 1 || true)"
+    if [[ -z "$line" ]]; then
+        return 0
+    fi
+    local value="${line#*=}"
+    value="${value%$'\r'}"
+    value="${value#\"}"
+    value="${value%\"}"
+    value="${value#\'}"
+    value="${value%\'}"
+    printf '%s' "$value"
+}
+
+save_env_key() {
+    local key="$1"
+    local value="$2"
+    if [[ -f "$env_file" ]] && grep -qE "^[[:space:]]*${key}=" "$env_file"; then
+        local tmp_file
+        tmp_file="$(mktemp "${env_file}.XXXXXX")"
+        awk -v k="$key" -v v="$value" '
+            BEGIN { replaced = 0 }
+            $0 ~ "^[[:space:]]*" k "=" {
+                print k "=" v
+                replaced = 1
+                next
+            }
+            { print }
+            END {
+                if (!replaced) print k "=" v
+            }
+        ' "$env_file" > "$tmp_file"
+        mv "$tmp_file" "$env_file"
+    else
+        printf '\n%s=%s\n' "$key" "$value" >> "$env_file"
+    fi
+}
+
+if [[ "$mode" == prod ]]; then
+    search_var='SEARCH_COMPOSE_FILE_PROD'
+    search_compose_file="${SEARCH_COMPOSE_FILE_PROD:-}"
+else
+    search_var='SEARCH_COMPOSE_FILE_DEV'
+    search_compose_file="${SEARCH_COMPOSE_FILE_DEV:-}"
+fi
+
+if [[ -z "$search_compose_file" ]]; then
+    search_compose_file="$(read_env_key "$search_var")"
+fi
+if [[ -z "$search_compose_file" ]]; then
+    search_compose_file="${SEARCH_COMPOSE_FILE:-}"
+fi
+if [[ -z "$search_compose_file" ]]; then
+    search_compose_file="$(read_env_key 'SEARCH_COMPOSE_FILE')"
+fi
+
+if [[ -z "$search_compose_file" ]]; then
+    if [[ -t 0 ]] && ! "$dry_run"; then
+        printf 'Brak ustawionej zmiennej %s (ani SEARCH_COMPOSE_FILE) dla trybu %s.\n' "$search_var" "$mode" >&2
+        printf 'Podaj pełną ścieżkę do pliku docker-compose.yml wyszukiwarki (szukaj): ' >&2
+        read -r entered_path
+        if [[ -z "$entered_path" || ! -f "$entered_path" ]]; then
+            printf 'Błąd: podana ścieżka nie istnieje lub jest pusta: %s\n' "$entered_path" >&2
+            exit 1
+        fi
+        search_compose_file="$entered_path"
+        save_env_key "$search_var" "$search_compose_file"
+        printf 'Zapisano %s w %s.\n' "$search_var" "$env_file"
+    else
+        printf 'Błąd: brak ustawionej ścieżki wyszukiwarki (%s lub SEARCH_COMPOSE_FILE) dla trybu %s.\n' "$search_var" "$mode" >&2
+        printf 'Ustaw %s=/ścieżka/do/szukaj/docker-compose.yml w .env (lub w środowisku) i uruchom ponownie.\n' "$search_var" >&2
+        exit 1
+    fi
+fi
+
+if [[ ! -f "$search_compose_file" ]]; then
+    printf 'Błąd: plik %s wskazany przez %s nie istnieje.\n' "$search_compose_file" "$search_var" >&2
+    exit 1
+fi
 
 # The selected mode wins over the calling shell and the environment file read by Compose.
 # Mail always uses MAIL_DSN from the environment (an external SMTP, also in dev).
@@ -58,6 +146,8 @@ run() {
 }
 
 printf 'Tryb: %s\n' "$mode"
+printf 'Wyszukiwarka (%s): %s\n' "$search_var" "$search_compose_file"
+run docker compose -f "$search_compose_file" up -d
 run "${compose[@]}" up -d app
 if ! "$dry_run"; then
     # The app exits early when configuration or migrations fail; nginx would then retry a missing host.

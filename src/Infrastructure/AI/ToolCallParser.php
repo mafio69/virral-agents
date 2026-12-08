@@ -13,7 +13,8 @@ use App\Infrastructure\Tools\ToolRegistry;
 /** Shared neutral-to-provider formatting and safe parsing for agent tool calls. */
 final class ToolCallParser
 {
-    public static function parse(ToolRegistry $tools, mixed $callId, mixed $name, mixed $rawArguments): ToolCall
+    /** @param array<string, mixed> $metadata */
+    public static function parse(ToolRegistry $tools, mixed $callId, mixed $name, mixed $rawArguments, array $metadata = []): ToolCall
     {
         if (!is_string($name) || trim($name) === '' || !$tools->has($name)) {
             throw new AiConnectionException('invalid_response');
@@ -28,7 +29,7 @@ final class ToolCallParser
             throw new AiConnectionException('invalid_response');
         }
 
-        return new ToolCall($normalizedId, $name, $arguments);
+        return new ToolCall($normalizedId, $name, $arguments, $metadata);
     }
 
     /**

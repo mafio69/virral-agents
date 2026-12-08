@@ -31,6 +31,25 @@ return [
         'max_iterations' => 6,
         'daily_token_budget' => 150000,
         'daily_write_limit' => 15,
+        'approval_timeout_seconds' => 600,
+        'cli_lock_file' => dirname(__DIR__).'/var/cache/agent-run.lock',
+        // W zakładce Moi Agenci (/agents) dopuszczamy wyłącznie Claude (Anthropic) i Google (Gemini).
+        'allowed_providers' => ['anthropic', 'google'],
+        // Nazwane zadania uruchamiane przez php bin/agent-run.php <nazwa> (np. z crona).
+        'tasks' => [
+            'daily_brief' => [
+                'prompt' => 'Sprawdź moje zadania na dziś w Todoist i przygotuj krótkie podsumowanie priorytetów.',
+                'model' => 'deepseek:deepseek-flash',
+            ],
+        ],
+    ],
+    'ha' => [
+        // Osobne białe listy odczytu i zapisu dla Home Assistant (docs/AGENT-PLAN.md).
+        // Krytyczne domeny (lock.*, alarm_control_panel.*, shell_command.*, bramy w cover.*)
+        // są twardo zablokowane w kodzie PHP niezależnie od tej konfiguracji.
+        'read_entities' => [],
+        'write_services' => [],
+        'write_entities' => [],
     ],
     'research' => [
         // Nagłówki fetchera stron (E2.2): realistyczny UA omija blokady 403 portali,

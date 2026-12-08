@@ -39,6 +39,10 @@ services:
       MAIL_DSN: ${MAIL_DSN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TODOIST_API_KEY: ${TODOIST_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      HA_URL: ${HA_URL:-}
+      HA_TOKEN: ${HA_TOKEN:-}
     networks:
       - default
       - ai

@@ -192,6 +192,9 @@ return function (ContainerBuilder $containerBuilder) {
                 agentRunner: $c->get(\App\Service\AgentRunner::class),
                 agentApprovalRepository: $c->get(\App\Repository\AgentApprovalRepository::class),
                 agentAuditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
+                agentAllowedProviders: is_array($c->get('settings')['agent']['allowed_providers'] ?? null)
+                    ? array_values($c->get('settings')['agent']['allowed_providers'])
+                    : ['anthropic', 'google'],
             );
         },
         \App\Infrastructure\Search\SearchClientInterface::class => function (ContainerInterface $c) {
@@ -206,6 +209,30 @@ return function (ContainerBuilder $containerBuilder) {
             $key = $c->get('settings')['todoist']['key'] ?? '';
             return new \App\Infrastructure\Tools\TodoistAddTaskTool($key);
         },
+        \App\Infrastructure\Tools\HomeAssistantPolicy::class => function (ContainerInterface $c) {
+            $ha = $c->get('settings')['ha'] ?? [];
+            return new \App\Infrastructure\Tools\HomeAssistantPolicy(
+                readEntities: is_array($ha['read_entities'] ?? null) ? array_values($ha['read_entities']) : [],
+                writeServices: is_array($ha['write_services'] ?? null) ? array_values($ha['write_services']) : [],
+                writeEntities: is_array($ha['write_entities'] ?? null) ? array_values($ha['write_entities']) : [],
+            );
+        },
+        \App\Infrastructure\Tools\HomeAssistantGetStateTool::class => function (ContainerInterface $c) {
+            $ha = $c->get('settings')['ha'] ?? [];
+            return new \App\Infrastructure\Tools\HomeAssistantGetStateTool(
+                baseUrl: (string) ($ha['url'] ?? ''),
+                token: (string) ($ha['token'] ?? ''),
+                policy: $c->get(\App\Infrastructure\Tools\HomeAssistantPolicy::class),
+            );
+        },
+        \App\Infrastructure\Tools\HomeAssistantCallServiceTool::class => function (ContainerInterface $c) {
+            $ha = $c->get('settings')['ha'] ?? [];
+            return new \App\Infrastructure\Tools\HomeAssistantCallServiceTool(
+                baseUrl: (string) ($ha['url'] ?? ''),
+                token: (string) ($ha['token'] ?? ''),
+                policy: $c->get(\App\Infrastructure\Tools\HomeAssistantPolicy::class),
+            );
+        },
         \App\Infrastructure\Tools\ToolRegistry::class => function (ContainerInterface $c) {
             $tools = [
                 new \App\Infrastructure\Tools\WebSearchTool(),
@@ -218,6 +245,14 @@ return function (ContainerBuilder $containerBuilder) {
             $todoistAdd = $c->get(\App\Infrastructure\Tools\TodoistAddTaskTool::class);
             if ($todoistAdd->isConfigured()) {
                 $tools[] = $todoistAdd;
+            }
+            $haGet = $c->get(\App\Infrastructure\Tools\HomeAssistantGetStateTool::class);
+            if ($haGet->isConfigured()) {
+                $tools[] = $haGet;
+            }
+            $haCall = $c->get(\App\Infrastructure\Tools\HomeAssistantCallServiceTool::class);
+            if ($haCall->isConfigured()) {
+                $tools[] = $haCall;
             }
             return new \App\Infrastructure\Tools\ToolRegistry($tools);
         },
@@ -251,6 +286,25 @@ return function (ContainerBuilder $containerBuilder) {
                 approvalPolicy: $c->get(\App\Service\ApprovalPolicy::class),
                 approvalRepository: $c->get(\App\Repository\AgentApprovalRepository::class),
                 auditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
+            );
+        },
+        \App\Infrastructure\Approval\TelegramApprovalGateway::class => function (ContainerInterface $c) {
+            $telegram = $c->get('settings')['telegram'] ?? [];
+            return new \App\Infrastructure\Approval\TelegramApprovalGateway(
+                botToken: (string) ($telegram['bot_token'] ?? ''),
+                ownerChatId: (string) ($telegram['chat_id'] ?? ''),
+                logger: $c->get(LoggerInterface::class),
+            );
+        },
+        \App\Infrastructure\Approval\ApprovalGatewayInterface::class => \DI\get(\App\Infrastructure\Approval\TelegramApprovalGateway::class),
+        \App\Service\AgentCliRunner::class => function (ContainerInterface $c) {
+            $agent = $c->get('settings')['agent'] ?? [];
+            return new \App\Service\AgentCliRunner(
+                agentRunner: $c->get(\App\Service\AgentRunner::class),
+                approvalGateway: $c->get(\App\Infrastructure\Approval\ApprovalGatewayInterface::class),
+                lockFilePath: (string) ($agent['cli_lock_file'] ?? (dirname(__DIR__).'/var/cache/agent-run.lock')),
+                approvalTimeoutSeconds: (int) ($agent['approval_timeout_seconds'] ?? \App\Infrastructure\Approval\TelegramApprovalGateway::DEFAULT_TIMEOUT_SECONDS),
+                logger: $c->get(LoggerInterface::class),
             );
         },
         \App\Service\ChatReplyGeneratorInterface::class => function (ContainerInterface $c) {

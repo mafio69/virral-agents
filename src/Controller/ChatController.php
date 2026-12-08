@@ -109,7 +109,17 @@ final readonly class ChatController
 
     public function listConnections(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        return JsonResponder::respond($response, $this->modelCatalog->getConnections());
+        $connections = $this->modelCatalog->getConnections();
+        $mode = $request->getQueryParams()['mode'] ?? null;
+        if ($mode === 'agent') {
+            $allowed = $this->chatService->getAgentAllowedProviders();
+            $connections = array_values(array_filter(
+                $connections,
+                static fn (array $item): bool => in_array(strtolower((string) ($item['id'] ?? '')), $allowed, true),
+            ));
+        }
+
+        return JsonResponder::respond($response, $connections);
     }
 
     public function searchStatus(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

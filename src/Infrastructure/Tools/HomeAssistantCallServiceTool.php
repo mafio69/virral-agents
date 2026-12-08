@@ -1,0 +1,204 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Tools;
+
+use App\Dto\Agent\ToolContext;
+use App\Dto\Agent\ToolResult;
+use App\Dto\Agent\ToolRisk;
+use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\GuzzleException;
+
+/**
+ * Mutating Home Assistant service call (ToolRisk::Write — always requires explicit Allow/Deny,
+ * allowlist check in ha.write_services and non-overridable PHP hard blocks for critical domains).
+ */
+final readonly class HomeAssistantCallServiceTool implements AgentToolInterface
+{
+    public const NAME = 'ha_call_service';
+
+    private ClientInterface $httpClient;
+
+    public function __construct(
+        private string $baseUrl,
+        private string $token,
+        private HomeAssistantPolicy $policy = new HomeAssistantPolicy(),
+        ?ClientInterface $httpClient = null,
+    ) {
+        $this->httpClient = $httpClient ?? new Client([
+            'base_uri' => rtrim($this->baseUrl, '/').'/',
+            'timeout' => 10.0,
+            'connect_timeout' => 5.0,
+            'http_errors' => false,
+        ]);
+    }
+
+    public function isConfigured(): bool
+    {
+        return trim($this->baseUrl) !== '' && trim($this->token) !== '';
+    }
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function description(): string
+    {
+        return 'Wywołaj dozwoloną usługę w Home Assistant (np. light.turn_on, light.turn_off) dla encji z białej listy. Wymaga zatwierdzenia Allow przez użytkownika.';
+    }
+
+    public function schema(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => [
+                'domain' => [
+                    'type' => 'string',
+                    'minLength' => 1,
+                    'maxLength' => 64,
+                    'description' => 'Domena usługi Home Assistant, np. "light", "switch".',
+                ],
+                'service' => [
+                    'type' => 'string',
+                    'minLength' => 1,
+                    'maxLength' => 64,
+                    'description' => 'Nazwa usługi, np. "turn_on", "turn_off", "toggle".',
+                ],
+                'entity_id' => [
+                    'type' => 'string',
+                    'minLength' => 3,
+                    'maxLength' => 120,
+                    'description' => 'Docelowa encja Home Assistant, np. "light.salon".',
+                ],
+                'brightness_pct' => [
+                    'type' => 'integer',
+                    'minimum' => 1,
+                    'maximum' => 100,
+                    'description' => 'Opcjonalna jasność światła w procentach (1–100).',
+                ],
+            ],
+            'required' => ['domain', 'service', 'entity_id'],
+            'additionalProperties' => false,
+        ];
+    }
+
+    public function risk(): ToolRisk
+    {
+        return ToolRisk::Write;
+    }
+
+    public function producesUntrustedData(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Checks HomeAssistantPolicy before showing an Allow/Deny card so critical domains
+     * and non-allowlisted services are blocked immediately and logged as blocked.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array{allowed: bool, error: string|null, message: string|null}
+     */
+    public function preflightCheck(array $arguments): array
+    {
+        $domain = is_string($arguments['domain'] ?? null) ? strtolower(trim($arguments['domain'])) : '';
+        $service = is_string($arguments['service'] ?? null) ? strtolower(trim($arguments['service'])) : '';
+        $entityId = is_string($arguments['entity_id'] ?? null) ? strtolower(trim($arguments['entity_id'])) : '';
+
+        return $this->policy->checkWrite($domain, $service, $entityId);
+    }
+
+    public function execute(array $arguments, ToolContext $context): ToolResult
+    {
+        if (!$this->isConfigured()) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: ['error' => 'missing_configuration', 'message' => 'Integracja Home Assistant nie jest skonfigurowana.'],
+                isUntrusted: false,
+                status: ToolResult::STATUS_ERROR,
+            );
+        }
+
+        $domain = is_string($arguments['domain'] ?? null) ? strtolower(trim($arguments['domain'])) : '';
+        $service = is_string($arguments['service'] ?? null) ? strtolower(trim($arguments['service'])) : '';
+        $entityId = is_string($arguments['entity_id'] ?? null) ? strtolower(trim($arguments['entity_id'])) : '';
+
+        $check = $this->policy->checkWrite($domain, $service, $entityId);
+        if (!$check['allowed']) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: [
+                    'error' => $check['error'],
+                    'message' => $check['message'],
+                    'domain' => $domain,
+                    'service' => $service,
+                    'entity_id' => $entityId,
+                ],
+                isUntrusted: false,
+                status: ToolResult::STATUS_ERROR,
+            );
+        }
+
+        $payload = ['entity_id' => $entityId];
+        if (is_int($arguments['brightness_pct'] ?? null)) {
+            $payload['brightness_pct'] = $arguments['brightness_pct'];
+        }
+
+        try {
+            $response = $this->httpClient->request('POST', 'api/services/'.$domain.'/'.$service, [
+                'headers' => [
+                    'Authorization' => 'Bearer '.$this->token,
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/json',
+                ],
+                'json' => $payload,
+            ]);
+        } catch (GuzzleException) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: ['error' => 'connection_failed', 'message' => 'Home Assistant jest chwilowo niedostępny.'],
+                isUntrusted: false,
+                status: ToolResult::STATUS_ERROR,
+            );
+        }
+
+        $status = $response->getStatusCode();
+        if ($status === 401 || $status === 403) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: ['error' => 'unauthorized', 'message' => 'Token Home Assistant został odrzucony.'],
+                isUntrusted: false,
+                status: ToolResult::STATUS_ERROR,
+            );
+        }
+        if ($status < 200 || $status >= 300) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: ['error' => 'upstream_error', 'http_status' => $status, 'message' => 'Home Assistant zwrócił błąd podczas wywołania usługi.'],
+                isUntrusted: false,
+                status: ToolResult::STATUS_ERROR,
+            );
+        }
+
+        return new ToolResult(
+            callId: '',
+            name: self::NAME,
+            output: [
+                'executed' => true,
+                'domain' => $domain,
+                'service' => $service,
+                'entity_id' => $entityId,
+            ],
+            isUntrusted: false,
+            status: ToolResult::STATUS_OK,
+        );
+    }
+}

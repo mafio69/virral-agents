@@ -108,34 +108,44 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         $hasTools = !$tools->isEmpty() && !$imageOutput;
         $contents = [];
         $system = [];
+        $providerCallIds = [];
         foreach ($messages as $message) {
             $role = $message['role'] ?? null;
             if ($role === 'assistant_tool_call' && ($message['call'] ?? null) instanceof ToolCall) {
                 $call = $message['call'];
+                $fnCall = [
+                    'name' => $call->name,
+                    'args' => $call->arguments === [] ? (object) [] : $call->arguments,
+                ];
+                if (is_string($call->metadata['provider_call_id'] ?? null) && $call->metadata['provider_call_id'] !== '') {
+                    $fnCall['id'] = $call->metadata['provider_call_id'];
+                    $providerCallIds[$call->callId] = $call->metadata['provider_call_id'];
+                }
+                $part = ['functionCall' => $fnCall];
+                if (is_string($call->metadata['thought_signature'] ?? null) && $call->metadata['thought_signature'] !== '') {
+                    $part['thoughtSignature'] = $call->metadata['thought_signature'];
+                }
                 $contents[] = [
                     'role' => 'model',
-                    'parts' => [[
-                        'functionCall' => [
-                            'name' => $call->name,
-                            'args' => $call->arguments === [] ? (object) [] : $call->arguments,
-                        ],
-                    ]],
+                    'parts' => [$part],
                 ];
                 continue;
             }
             if ($role === 'tool_result' && ($message['result'] ?? null) instanceof ToolResult) {
                 $result = $message['result'];
+                $fnResponse = [
+                    'name' => $result->name,
+                    'response' => [
+                        'status' => $result->status,
+                        'data' => $result->output,
+                    ],
+                ];
+                if (isset($providerCallIds[$result->callId])) {
+                    $fnResponse['id'] = $providerCallIds[$result->callId];
+                }
                 $contents[] = [
                     'role' => 'user',
-                    'parts' => [[
-                        'functionResponse' => [
-                            'name' => $result->name,
-                            'response' => [
-                                'status' => $result->status,
-                                'data' => $result->output,
-                            ],
-                        ],
-                    ]],
+                    'parts' => [['functionResponse' => $fnResponse]],
                 ];
                 continue;
             }
@@ -206,8 +216,16 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                     throw new AiConnectionException('invalid_response');
                 }
                 $call = $part['functionCall'];
+                $metadata = [];
+                if (is_string($part['thoughtSignature'] ?? null) && $part['thoughtSignature'] !== '') {
+                    $metadata['thought_signature'] = $part['thoughtSignature'];
+                }
+                $providerCallId = is_string($call['id'] ?? null) && $call['id'] !== '' ? $call['id'] : null;
+                if ($providerCallId !== null) {
+                    $metadata['provider_call_id'] = $providerCallId;
+                }
                 return new AgentModelReply(
-                    toolCall: ToolCallParser::parse($tools, null, $call['name'] ?? null, $call['args'] ?? null),
+                    toolCall: ToolCallParser::parse($tools, $providerCallId, $call['name'] ?? null, $call['args'] ?? null, $metadata),
                     usage: $usage,
                 );
             }

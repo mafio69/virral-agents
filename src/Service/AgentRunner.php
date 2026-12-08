@@ -163,6 +163,7 @@ final readonly class AgentRunner
         $tainted = (bool) ($state['tainted'] ?? false);
         $priorTools = is_array($state['tool_events'] ?? null) ? $state['tool_events'] : [];
         $callId = (string) ($state['call_id'] ?? ('call_'.$approvalId));
+        $callMetadata = is_array($state['call_metadata'] ?? null) ? $state['call_metadata'] : [];
         $model = (string) ($state['model'] ?? '');
         $iteration = (int) ($state['iteration'] ?? 0);
         $runTokens = (int) ($state['run_tokens'] ?? 0);
@@ -264,7 +265,7 @@ final readonly class AgentRunner
         );
 
         $priorTools[] = ['name' => $tool->name(), 'status' => $result->status];
-        $call = new ToolCall($callId, $tool->name(), $arguments);
+        $call = new ToolCall($callId, $tool->name(), $arguments, $callMetadata);
         $workingMessages[] = ['role' => 'assistant_tool_call', 'call' => $call];
         $workingMessages[] = ['role' => 'tool_result', 'result' => $result];
 
@@ -433,6 +434,7 @@ final readonly class AgentRunner
                     arguments: $call->arguments,
                     state: [
                         'call_id' => $call->callId,
+                        'call_metadata' => $call->metadata,
                         'model' => $model,
                         'iteration' => $iteration,
                         'run_tokens' => $runTokens,
@@ -569,6 +571,7 @@ final readonly class AgentRunner
                         'call_id' => $call->callId,
                         'name' => $call->name,
                         'arguments' => $call->arguments,
+                        'metadata' => $call->metadata,
                     ],
                 ];
                 continue;
@@ -613,6 +616,7 @@ final readonly class AgentRunner
                         callId: (string) ($call['call_id'] ?? ''),
                         name: (string) ($call['name'] ?? ''),
                         arguments: is_array($call['arguments'] ?? null) ? $call['arguments'] : [],
+                        metadata: is_array($call['metadata'] ?? null) ? $call['metadata'] : [],
                     ),
                 ];
                 continue;

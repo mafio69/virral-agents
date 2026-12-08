@@ -59,10 +59,35 @@ return function (ContainerBuilder $containerBuilder) {
         'bot_token' => $sensitiveValue('TELEGRAM_BOT_TOKEN'),
         'chat_id' => $sensitiveValue('TELEGRAM_CHAT_ID'),
     ];
+    $parseCsvList = static function (string $raw): array {
+        if (trim($raw) === '') {
+            return [];
+        }
+        $parts = preg_split('/[\r\n,]+/', $raw) ?: [];
+
+        return array_values(array_filter(array_map('trim', $parts), static fn (string $v): bool => $v !== ''));
+    };
+
+    $haReadFromEnv = $parseCsvList($sensitiveValue('HA_READ_ENTITIES'));
+    $haWriteServicesFromEnv = $parseCsvList($sensitiveValue('HA_WRITE_SERVICES'));
+    $haWriteEntitiesFromEnv = $parseCsvList($sensitiveValue('HA_WRITE_ENTITIES'));
+
     $settings['ha'] = [
         ...($settings['ha'] ?? []),
         'url' => rtrim($sensitiveValue('HA_URL'), '/'),
         'token' => $sensitiveValue('HA_TOKEN'),
+        'read_entities' => array_values(array_unique([
+            ...(is_array($settings['ha']['read_entities'] ?? null) ? $settings['ha']['read_entities'] : []),
+            ...$haReadFromEnv,
+        ])),
+        'write_services' => array_values(array_unique([
+            ...(is_array($settings['ha']['write_services'] ?? null) ? $settings['ha']['write_services'] : []),
+            ...$haWriteServicesFromEnv,
+        ])),
+        'write_entities' => array_values(array_unique([
+            ...(is_array($settings['ha']['write_entities'] ?? null) ? $settings['ha']['write_entities'] : []),
+            ...$haWriteEntitiesFromEnv,
+        ])),
     ];
     $settings['calendar'] = [
         'ics_urls' => $sensitiveValue('CALENDAR_ICS_URLS'),

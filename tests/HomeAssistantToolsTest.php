@@ -223,4 +223,42 @@ final class HomeAssistantToolsTest extends TestCase
         self::assertSame('connection_failed', $result->output['error']);
         self::assertStringNotContainsString('ultra-secret-ha-token', $result->outputJson());
     }
+
+    public function testLoadsHaAllowlistsFromEnvironmentVariablesWithoutOverridingHardBlocks(): void
+    {
+        $prevRead = getenv('HA_READ_ENTITIES');
+        $prevWriteServices = getenv('HA_WRITE_SERVICES');
+        $prevWriteEntities = getenv('HA_WRITE_ENTITIES');
+
+        putenv('HA_READ_ENTITIES=sensor.*, weather.dom, lock.drzwi');
+        putenv('HA_WRITE_SERVICES=light.turn_on, light.turn_off');
+        putenv('HA_WRITE_ENTITIES=light.biurko, lock.drzwi');
+
+        try {
+            $builder = new \DI\ContainerBuilder();
+            $settingsLoader = require dirname(__DIR__).'/src/settings.php';
+            $settingsLoader($builder);
+            $container = $builder->build();
+            $ha = $container->get('settings')['ha'];
+
+            self::assertContains('sensor.*', $ha['read_entities']);
+            self::assertContains('weather.dom', $ha['read_entities']);
+            self::assertContains('light.turn_on', $ha['write_services']);
+            self::assertContains('light.biurko', $ha['write_entities']);
+
+            $policy = new HomeAssistantPolicy(
+                readEntities: $ha['read_entities'],
+                writeServices: $ha['write_services'],
+                writeEntities: $ha['write_entities'],
+            );
+            self::assertTrue($policy->checkRead('sensor.temp')['allowed']);
+            self::assertFalse($policy->checkRead('lock.drzwi')['allowed'], 'Hard-blocked domain must stay blocked even if listed in env.');
+            self::assertTrue($policy->checkWrite('light', 'turn_on', 'light.biurko')['allowed']);
+            self::assertFalse($policy->checkWrite('lock', 'unlock', 'lock.drzwi')['allowed']);
+        } finally {
+            putenv($prevRead === false ? 'HA_READ_ENTITIES' : 'HA_READ_ENTITIES='.$prevRead);
+            putenv($prevWriteServices === false ? 'HA_WRITE_SERVICES' : 'HA_WRITE_SERVICES='.$prevWriteServices);
+            putenv($prevWriteEntities === false ? 'HA_WRITE_ENTITIES' : 'HA_WRITE_ENTITIES='.$prevWriteEntities);
+        }
+    }
 }

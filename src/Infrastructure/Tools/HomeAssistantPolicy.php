@@ -21,6 +21,13 @@ final readonly class HomeAssistantPolicy
     ];
 
     /** @var list<string> */
+    public const HARD_BLOCKED_SERVICES = [
+        'scene.create',
+        'scene.apply',
+        'scene.reload',
+    ];
+
+    /** @var list<string> */
     public const GATE_COVER_FRAGMENTS = [
         'gate',
         'garage',
@@ -135,12 +142,32 @@ final readonly class HomeAssistantPolicy
         }
 
         $serviceFull = $normDomain.'.'.$normService;
+        if (in_array($serviceFull, self::HARD_BLOCKED_SERVICES, true)) {
+            return [
+                'allowed' => false,
+                'error' => 'blocked_critical_domain',
+                'message' => 'Tworzenie i modyfikowanie scen Home Assistant (scene.create, scene.apply, scene.reload) jest twardo zablokowane w kodzie PHP.',
+            ];
+        }
+
         if (!$this->matchesAllowlist($serviceFull, $this->writeServices)) {
             return [
                 'allowed' => false,
                 'error' => 'not_in_allowlist',
                 'message' => 'Ta usługa nie znajduje się na białej liście zapisu (ha.write_services).',
             ];
+        }
+
+        if ($normDomain === 'scene' || str_starts_with($normEntity, 'scene.')) {
+            if (!$this->matchesExactAllowlist($normEntity, $this->writeEntities)) {
+                return [
+                    'allowed' => false,
+                    'error' => 'entity_not_in_allowlist',
+                    'message' => 'Dla scen wymagana jest dokładna nazwa na białej liście zapisu (ha.write_entities) — wzorzec scene.* jest zabroniony.',
+                ];
+            }
+
+            return ['allowed' => true, 'error' => null, 'message' => null];
         }
 
         if ($this->writeEntities !== [] && !$this->matchesAllowlist($normEntity, $this->writeEntities)) {
@@ -152,6 +179,29 @@ final readonly class HomeAssistantPolicy
         }
 
         return ['allowed' => true, 'error' => null, 'message' => null];
+    }
+
+    /**
+     * Exact-only allowlist matcher (wildcards like scene.* are explicitly ignored).
+     *
+     * @param list<string> $allowlist
+     */
+    private function matchesExactAllowlist(string $value, array $allowlist): bool
+    {
+        foreach ($allowlist as $entry) {
+            if (!is_string($entry)) {
+                continue;
+            }
+            $trimmed = strtolower(trim($entry));
+            if ($trimmed === '' || str_contains($trimmed, '*') || str_contains($trimmed, '?')) {
+                continue;
+            }
+            if ($trimmed === $value) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

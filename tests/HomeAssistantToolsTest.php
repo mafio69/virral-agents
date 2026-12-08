@@ -323,4 +323,54 @@ final class HomeAssistantToolsTest extends TestCase
         self::assertSame('invalid_parameter', $badKelvinHigh->output['error']);
         self::assertCount(0, $history, 'No HTTP request must be sent when parameters are out of range.');
     }
+
+    public function testAllowsExplicitSceneTurnOnAndRejectsOtherSceneSceneApplyWildcardsAndExtraParams(): void
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(200, ['Content-Type' => 'application/json'], '[]'),
+        ]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $http = new Client(['handler' => $stack, 'base_uri' => 'http://ha.local:8123/', 'http_errors' => false]);
+
+        $policy = new HomeAssistantPolicy(
+            writeServices: ['light.turn_on', 'light.turn_off', 'scene.turn_on', 'scene.apply', 'scene.create'],
+            writeEntities: ['light.salon_lamp_lampka', 'light.zarowki', 'scene.nocne_tv', 'scene.salon_tv_off', 'scene.salon_tv_show'],
+        );
+        $tool = new HomeAssistantCallServiceTool('http://ha.local:8123', 'ha-token', $policy, $http);
+
+        // 1. Dozwolona scena przechodzi bez dodatkowych parametrów
+        $ok = $tool->execute(['domain' => 'scene', 'service' => 'turn_on', 'entity_id' => 'scene.nocne_tv'], new ToolContext(userId: 1));
+        self::assertSame(ToolResult::STATUS_OK, $ok->status);
+        self::assertCount(1, $history);
+        $sent = json_decode((string) $history[0]['request']->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['entity_id' => 'scene.nocne_tv'], $sent);
+
+        // 2. Inna scena spoza listy jest odrzucana
+        $otherScene = $tool->execute(['domain' => 'scene', 'service' => 'turn_on', 'entity_id' => 'scene.inna_scena'], new ToolContext(userId: 1));
+        self::assertSame(ToolResult::STATUS_ERROR, $otherScene->status);
+        self::assertSame('entity_not_in_allowlist', $otherScene->output['error']);
+
+        // 3. scene.apply i scene.create są twardo blokowane nawet jeśli są na liście
+        $apply = $tool->execute(['domain' => 'scene', 'service' => 'apply', 'entity_id' => 'scene.nocne_tv'], new ToolContext(userId: 1));
+        $create = $tool->execute(['domain' => 'scene', 'service' => 'create', 'entity_id' => 'scene.nocne_tv'], new ToolContext(userId: 1));
+        self::assertSame(ToolResult::STATUS_ERROR, $apply->status);
+        self::assertSame('blocked_critical_domain', $apply->output['error']);
+        self::assertSame(ToolResult::STATUS_ERROR, $create->status);
+        self::assertSame('blocked_critical_domain', $create->output['error']);
+
+        // 4. scene.turn_on odrzuca dodatkowe parametry światła
+        $withParam = $tool->execute(['domain' => 'scene', 'service' => 'turn_on', 'entity_id' => 'scene.nocne_tv', 'brightness_pct' => 100], new ToolContext(userId: 1));
+        self::assertSame(ToolResult::STATUS_ERROR, $withParam->status);
+        self::assertSame('invalid_parameter', $withParam->output['error']);
+
+        // 5. Wildcard scene.* na liście zapisu jest ignorowany
+        $wildcardPolicy = new HomeAssistantPolicy(
+            writeServices: ['scene.turn_on'],
+            writeEntities: ['scene.*'],
+        );
+        self::assertFalse($wildcardPolicy->checkWrite('scene', 'turn_on', 'scene.nocne_tv')['allowed']);
+        self::assertCount(1, $history, 'Only the single allowed scene call should have hit HTTP.');
+    }
 }

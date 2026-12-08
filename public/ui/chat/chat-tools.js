@@ -71,6 +71,12 @@ const PARAM_LABELS = {
     color_temp_kelvin: 'Temperatura barwowa (K)',
 };
 
+const HA_SCENE_EFFECTS = {
+    'scene.nocne_tv': 'Scena „Nocne Tv” — przełącza światła w salonie oraz steruje Apple TV i zasilaniem gniazdka telewizora.',
+    'scene.salon_tv_off': 'Scena „Tv off” — wyłącza strefę TV: światła, Apple TV oraz odcina zasilanie gniazdka telewizora.',
+    'scene.salon_tv_show': 'Scena „Tv on” — włącza strefę TV: światła, Apple TV oraz włącza zasilanie gniazdka telewizora.',
+};
+
 export function createApprovalCard(approval, onDecide, dom = document) {
     if (!approval || !Number.isInteger(approval.id) || approval.status !== 'waiting_approval') {
         return null;
@@ -108,6 +114,15 @@ export function createApprovalCard(approval, onDecide, dom = document) {
             list.append(dt, dd);
         }
         card.append(list);
+    }
+
+    if (approval.tool_name === 'ha_call_service' && String(params.domain || '').toLowerCase() === 'scene') {
+        const entityKey = String(params.entity_id || '').toLowerCase();
+        const notice = dom.createElement('p');
+        notice.className = 'agent-approval-scene-note';
+        notice.textContent = HA_SCENE_EFFECTS[entityKey]
+            || 'Uwaga: ta scena Home Assistant może jednocześnie przełączać wiele urządzeń (w tym zasilanie RTV/gniazdka).';
+        card.append(notice);
     }
 
     const statusLine = dom.createElement('p');

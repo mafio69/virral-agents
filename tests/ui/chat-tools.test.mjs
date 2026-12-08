@@ -278,3 +278,24 @@ test('renderSavedPrompts renders send, use and delete buttons and invokes handle
 
     assert.deepEqual(calls, [['send', 'p1'], ['use', 'p1'], ['delete', 'p1']]);
 });
+
+test('createApprovalCard displays explicit scene effect warning for HA scene.turn_on', () => {
+    const card = createApprovalCard(
+        {
+            id: 88,
+            tool_name: 'ha_call_service',
+            risk: 'write',
+            status: 'waiting_approval',
+            arguments: { domain: 'scene', service: 'turn_on', entity_id: 'scene.salon_tv_off' },
+        },
+        async () => {},
+        mockDom,
+    );
+
+    assert.ok(card);
+    const note = card.findAll(el => el.className === 'agent-approval-scene-note')[0];
+    assert.ok(note);
+    assert.ok(note.textContent.includes('Tv off'));
+    assert.ok(note.textContent.includes('Apple TV'));
+    assert.ok(note.textContent.includes('gniazdka telewizora'));
+});

@@ -47,7 +47,7 @@ final readonly class HomeAssistantCallServiceTool implements AgentToolInterface
 
     public function description(): string
     {
-        return 'Wywołaj dozwoloną usługę w Home Assistant (np. light.turn_on, light.turn_off) dla encji z białej listy. Wymaga zatwierdzenia Allow przez użytkownika.';
+        return 'Wywołaj dozwoloną usługę w Home Assistant (np. light.turn_on, light.turn_off, scene.turn_on) dla encji z białej listy. Dla light.zarowki używaj bieli i pełnej jasności (brightness_pct 100, color_temp_kelvin 4000), dla lampki white 255. Usługa scene.turn_on nie przyjmuje żadnych dodatkowych parametrów. Zawsze wymaga zatwierdzenia Allow przez użytkownika.';
     }
 
     public function schema(): array
@@ -157,6 +157,18 @@ final readonly class HomeAssistantCallServiceTool implements AgentToolInterface
         }
 
         $payload = ['entity_id' => $entityId];
+        $hasLightParams = (array_key_exists('brightness_pct', $arguments) && $arguments['brightness_pct'] !== null)
+            || (array_key_exists('white', $arguments) && $arguments['white'] !== null)
+            || (array_key_exists('color_temp_kelvin', $arguments) && $arguments['color_temp_kelvin'] !== null);
+        if ($domain === 'scene' && $hasLightParams) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: ['error' => 'invalid_parameter', 'message' => 'Usługa scene.turn_on nie przyjmuje żadnych dodatkowych parametrów (tylko entity_id).'],
+                isUntrusted: false,
+                status: ToolResult::STATUS_ERROR,
+            );
+        }
         if (array_key_exists('brightness_pct', $arguments) && $arguments['brightness_pct'] !== null) {
             if (!is_int($arguments['brightness_pct']) || $arguments['brightness_pct'] < 1 || $arguments['brightness_pct'] > 100) {
                 return new ToolResult(

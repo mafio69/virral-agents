@@ -8,10 +8,23 @@ import { join } from 'node:path';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const script = join(root, 'dev-start.sh');
 const prodScript = join(root, 'prod-start.sh');
+const fakeSearchCompose = join(root, 'docker-compose.prod.yml');
+const missingEnvFile = join(root, 'tests', 'nonexistent-env-file');
+
+function withDefaultSearchEnv(environment = {}) {
+    return {
+        DEV_START_ENV_FILE: missingEnvFile,
+        SEARCH_COMPOSE_FILE_DEV: fakeSearchCompose,
+        SEARCH_COMPOSE_FILE_PROD: fakeSearchCompose,
+        ...environment,
+    };
+}
 
 function preview(args = [], environment = {}, entry = script) {
     return spawnSync('bash', [entry, ...args, '--dry-run'], {
-        cwd: root, encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ...environment },
+        cwd: root,
+        encoding: 'utf8',
+        env: { PATH: '/usr/bin:/bin', ...withDefaultSearchEnv(environment) },
     });
 }
 
@@ -33,14 +46,38 @@ function composeCalls(log) {
     return readFileSync(log, 'utf8').trim().split('\n').filter(line => line.includes('|compose '));
 }
 
-test('dev-start defaults to dev, starts only the application stack and never uses sudo', () => {
+test('dev-start fails with clear Polish prompt when SEARCH_COMPOSE_FILE_DEV is not set', () => {
+    const result = spawnSync('bash', [script, '--dry-run'], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { PATH: '/usr/bin:/bin', DEV_START_ENV_FILE: missingEnvFile },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /SEARCH_COMPOSE_FILE_DEV/);
+    assert.doesNotMatch(result.stdout, /docker compose/);
+});
+
+test('dev and prod select separate search compose paths from SEARCH_COMPOSE_FILE_DEV and SEARCH_COMPOSE_FILE_PROD', () => {
+    const devPath = join(root, 'docker-compose.yml');
+    const prodPath = join(root, 'docker-compose.prod.yml');
+
+    const devResult = preview(['dev'], { SEARCH_COMPOSE_FILE_DEV: devPath, SEARCH_COMPOSE_FILE_PROD: prodPath });
+    assert.equal(devResult.status, 0, devResult.stderr);
+    assert.match(devResult.stdout, /Wyszukiwarka \(SEARCH_COMPOSE_FILE_DEV\):/);
+    assert.ok(devResult.stdout.includes(`docker compose -f ${devPath} up -d`));
+
+    const prodResult = preview([], { SEARCH_COMPOSE_FILE_DEV: devPath, SEARCH_COMPOSE_FILE_PROD: prodPath }, prodScript);
+    assert.equal(prodResult.status, 0, prodResult.stderr);
+    assert.match(prodResult.stdout, /Wyszukiwarka \(SEARCH_COMPOSE_FILE_PROD\):/);
+    assert.ok(prodResult.stdout.includes(`docker compose -f ${prodPath} up -d`));
+});
+
+test('dev-start defaults to dev, starts search and application stack and never uses sudo', () => {
     const result = preview([], { APP_ENV: 'prod' });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Tryb: dev/);
+    assert.match(result.stdout, /docker compose -f .* up -d/);
     assert.match(result.stdout, /docker compose -f docker-compose.yml up -d app/);
-    const commands = result.stdout.split('\n').filter(line => line.includes('docker compose'));
-    assert.ok(commands.length > 0);
-    assert.ok(commands.every(line => line.startsWith('docker compose -f docker-compose.yml ')));
     assert.doesNotMatch(result.stdout, /sudo|mailpit|docker-compose\.dev\.yml|--profile|--force-recreate| down | rm /);
 });
 
@@ -67,43 +104,46 @@ test('explicit mode overrides the calling shell and invalid arguments cannot inv
 test('selected mode is exported to Compose even when the shell says otherwise', () => {
     withFakeDocker((directory, log) => {
         const result = spawnSync('bash', [script, 'dev'], {
-            cwd: root, encoding: 'utf8',
-            env: { PATH: directory + ':/usr/bin:/bin', START_SCRIPT_LOG: log, APP_ENV: 'prod', DEV_START_APP_WAIT: '0' },
+            cwd: root,
+            encoding: 'utf8',
+            env: { PATH: directory + ':/usr/bin:/bin', START_SCRIPT_LOG: log, APP_ENV: 'prod', DEV_START_APP_WAIT: '0', ...withDefaultSearchEnv() },
         });
         assert.equal(result.status, 0, result.stderr);
         const calls = composeCalls(log);
-        assert.ok(calls.every(line => line.startsWith('dev|compose -f docker-compose.yml')));
+        assert.ok(calls.every(line => line.startsWith('dev|compose ')));
     });
 });
 
 test('startup failure stops the script before touching nginx', () => {
     withFakeDocker((directory, log) => {
         const result = spawnSync('bash', [script, 'dev'], {
-            cwd: root, encoding: 'utf8',
-            env: { PATH: directory + ':/usr/bin:/bin', START_SCRIPT_LOG: log, DEV_START_APP_WAIT: '0' },
+            cwd: root,
+            encoding: 'utf8',
+            env: { PATH: directory + ':/usr/bin:/bin', START_SCRIPT_LOG: log, DEV_START_APP_WAIT: '0', ...withDefaultSearchEnv() },
         });
         assert.equal(result.status, 17);
         const calls = composeCalls(log);
         assert.equal(calls.length, 1);
-        assert.match(calls[0], /up -d app$/);
         assert.doesNotMatch(calls[0], /nginx/);
     }, 17);
 });
 
-test('successful production start preserves nginx and reloads it', () => {
+test('successful production start brings up search, app, preserves nginx and reloads it', () => {
     withFakeDocker((directory, log) => {
         const result = spawnSync('bash', [prodScript], {
-            cwd: root, encoding: 'utf8',
-            env: { PATH: directory + ':/usr/bin:/bin', START_SCRIPT_LOG: log, DEV_START_APP_WAIT: '0' },
+            cwd: root,
+            encoding: 'utf8',
+            env: { PATH: directory + ':/usr/bin:/bin', START_SCRIPT_LOG: log, DEV_START_APP_WAIT: '0', ...withDefaultSearchEnv() },
         });
         assert.equal(result.status, 0, result.stderr);
         const calls = composeCalls(log);
-        assert.equal(calls.length, 5);
-        assert.match(calls[0], /^prod\|.*-f docker-compose.prod.yml up -d app$/);
-        assert.match(calls[1], /ps --status running --services$/);
-        assert.match(calls[2], /up -d --no-deps --no-recreate nginx$/);
-        assert.match(calls[3], /exec -T nginx nginx -s reload$/);
-        assert.match(calls[4], /port nginx 80$/);
+        assert.equal(calls.length, 6);
+        assert.match(calls[0], /^prod\|compose -f .* up -d$/);
+        assert.match(calls[1], /^prod\|.*-f docker-compose.prod.yml up -d app$/);
+        assert.match(calls[2], /ps --status running --services$/);
+        assert.match(calls[3], /up -d --no-deps --no-recreate nginx$/);
+        assert.match(calls[4], /exec -T nginx nginx -s reload$/);
+        assert.match(calls[5], /port nginx 80$/);
         assert.doesNotMatch(result.stdout, /Mailpit/);
     });
 });
@@ -111,13 +151,14 @@ test('successful production start preserves nginx and reloads it', () => {
 test('an app that exits after start stops the script before nginx with a clear hint', () => {
     withFakeDocker((directory, log) => {
         const result = spawnSync('bash', [script, 'dev'], {
-            cwd: root, encoding: 'utf8',
-            env: { PATH: directory + ':/usr/bin:/bin', START_SCRIPT_LOG: log, DEV_START_APP_WAIT: '0' },
+            cwd: root,
+            encoding: 'utf8',
+            env: { PATH: directory + ':/usr/bin:/bin', START_SCRIPT_LOG: log, DEV_START_APP_WAIT: '0', ...withDefaultSearchEnv() },
         });
         assert.equal(result.status, 1);
         assert.match(result.stderr, /Kontener app nie działa/);
         const calls = composeCalls(log);
-        assert.equal(calls.length, 2);
+        assert.equal(calls.length, 3);
         assert.doesNotMatch(calls.join('\n'), /nginx/);
     }, 0, false);
 });

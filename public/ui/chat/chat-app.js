@@ -9,7 +9,7 @@ import { SearchFilters } from './chat-search-filters.js?v=20261102-filters';
 import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
-import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents';
+import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-4';
 
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
 let cachedAgentResources = null;
@@ -322,6 +322,10 @@ function render(state) {
         renderedMessages = state.messages;
         renderedPending = state.pendingMessage;
         renderedBusy = state.busy;
+        const taintBanner = byId('agent-taint-banner');
+        if (taintBanner) {
+            taintBanner.hidden = !state.messages.some(item => item?.tainted === true);
+        }
         if (nearBottom || changedChat || state.pendingMessage) {
             requestAnimationFrame(() => messages.scrollTo({ top: messages.scrollHeight }));
         }

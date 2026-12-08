@@ -233,6 +233,29 @@ return function (ContainerBuilder $containerBuilder) {
                 policy: $c->get(\App\Infrastructure\Tools\HomeAssistantPolicy::class),
             );
         },
+        \App\Infrastructure\Tools\CalendarListEventsTool::class => function (ContainerInterface $c) {
+            $calendar = $c->get('settings')['calendar'] ?? [];
+            $tz = (string) ($c->get('settings')['logger']['timezone'] ?? 'Europe/Warsaw');
+            return new \App\Infrastructure\Tools\CalendarListEventsTool(
+                icsUrls: (string) ($calendar['ics_urls'] ?? ''),
+                timezone: $tz,
+            );
+        },
+        \App\Infrastructure\Mail\MailReaderInterface::class => function (ContainerInterface $c) {
+            $gmail = $c->get('settings')['gmail'] ?? [];
+            return new \App\Infrastructure\Mail\ImapReadOnlyClient(
+                host: (string) ($gmail['host'] ?? 'imap.gmail.com'),
+                port: (int) ($gmail['port'] ?? 993),
+                user: (string) ($gmail['user'] ?? ''),
+                password: (string) ($gmail['password'] ?? ''),
+            );
+        },
+        \App\Infrastructure\Tools\MailListRecentTool::class => fn (ContainerInterface $c) => new \App\Infrastructure\Tools\MailListRecentTool(
+            $c->get(\App\Infrastructure\Mail\MailReaderInterface::class),
+        ),
+        \App\Infrastructure\Tools\MailReadTool::class => fn (ContainerInterface $c) => new \App\Infrastructure\Tools\MailReadTool(
+            $c->get(\App\Infrastructure\Mail\MailReaderInterface::class),
+        ),
         \App\Infrastructure\Tools\ToolRegistry::class => function (ContainerInterface $c) {
             $tools = [
                 new \App\Infrastructure\Tools\WebSearchTool(),
@@ -253,6 +276,18 @@ return function (ContainerBuilder $containerBuilder) {
             $haCall = $c->get(\App\Infrastructure\Tools\HomeAssistantCallServiceTool::class);
             if ($haCall->isConfigured()) {
                 $tools[] = $haCall;
+            }
+            $calendarTool = $c->get(\App\Infrastructure\Tools\CalendarListEventsTool::class);
+            if ($calendarTool->isConfigured()) {
+                $tools[] = $calendarTool;
+            }
+            $mailList = $c->get(\App\Infrastructure\Tools\MailListRecentTool::class);
+            if ($mailList->isConfigured()) {
+                $tools[] = $mailList;
+            }
+            $mailRead = $c->get(\App\Infrastructure\Tools\MailReadTool::class);
+            if ($mailRead->isConfigured()) {
+                $tools[] = $mailRead;
             }
             return new \App\Infrastructure\Tools\ToolRegistry($tools);
         },

@@ -64,6 +64,15 @@ return function (ContainerBuilder $containerBuilder) {
         'url' => rtrim($sensitiveValue('HA_URL'), '/'),
         'token' => $sensitiveValue('HA_TOKEN'),
     ];
+    $settings['calendar'] = [
+        'ics_urls' => $sensitiveValue('CALENDAR_ICS_URLS'),
+    ];
+    $settings['gmail'] = [
+        'host' => $sensitiveValue('GMAIL_IMAP_HOST', 'imap.gmail.com'),
+        'port' => (int) $sensitiveValue('GMAIL_IMAP_PORT', '993'),
+        'user' => $sensitiveValue('GMAIL_IMAP_USER'),
+        'password' => $sensitiveValue('GMAIL_IMAP_PASSWORD'),
+    ];
     $settings['ovh_ai']['token'] = $sensitiveValue('OVH_AI_ENDPOINTS_ACCESS_TOKEN');
     $settings['mail']['dsn'] = $sensitiveValue('MAIL_DSN', $settings['mail']['dsn']);
     $trustedProxies = $sensitiveValue('TRUSTED_PROXIES');

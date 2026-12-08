@@ -211,3 +211,21 @@ test('createApprovalCard renders Polish Home Assistant labels for ha_call_servic
     assert.deepEqual(dts, ['Domena HA', 'Usługa HA', 'Encja HA', 'Jasność (%)']);
     assert.deepEqual(dds, ['light', 'turn_on', 'light.salon', '80']);
 });
+
+test('appendMessageTools renders read-only taint shield chip when message.tainted is true', () => {
+    const actions = new MockElement('div');
+    const nodes = appendMessageTools(
+        actions,
+        {
+            role: 'assistant',
+            content: 'Podsumowanie maila.',
+            tools: [{ name: 'mail_read', status: 'ok' }],
+            tainted: true,
+        },
+        mockDom,
+    );
+
+    assert.equal(nodes.length, 2);
+    assert.equal(actions.children[1].className, 'msg-taint');
+    assert.equal(actions.children[1].textContent, 'Tryb tylko do odczytu (wczytano zewnętrzną treść)');
+});

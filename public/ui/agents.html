@@ -126,6 +126,8 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 .msg-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 0 -9px}
 .msg-usage{font-size:12px;color:var(--faint);padding:0 8px;user-select:none}
 .msg-tool{font-size:12px;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:999px;padding:2px 9px;user-select:none}
+.msg-taint{font-size:12px;color:#ecc07b;background:#2a2318;border:1px solid #6e5630;border-radius:999px;padding:2px 9px;user-select:none}
+.agent-taint-banner{padding:7px 20px;background:#2a2318;border-bottom:1px solid #6e5630;color:#ecc07b;font-size:12.5px;font-weight:550}
 .agent-approval-card{margin:12px 0 6px;padding:12px 14px;border:1px solid var(--accent-line);border-radius:12px;background:#202428}
 .agent-approval-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:14px}
 .agent-approval-params{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 10px;font-size:13px}
@@ -284,6 +286,8 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
       <div id="agent-perms-list" class="agent-perms-list" aria-label="Aktywne uprawnienia aplikacji"></div>
     </section>
 
+    <div id="agent-taint-banner" class="agent-taint-banner" role="status" hidden>Tryb tylko do odczytu (wczytano zewnętrzną treść) — polecenia z kalendarza i poczty są ignorowane, a akcje zapisu (Write) fizycznie odcięte.</div>
+
     <div id="chat-messages" role="log" aria-live="polite" aria-relevant="additions" tabindex="-1">
       <div class="empty">
         <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
@@ -381,6 +385,6 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-3"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-4"></script>
 </body>
 </html>

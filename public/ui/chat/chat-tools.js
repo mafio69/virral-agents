@@ -39,6 +39,13 @@ export function appendMessageTools(actions, message, dom = document) {
         actions.append(node);
         nodes.push(node);
     }
+    if (message?.tainted === true) {
+        const shield = dom.createElement('span');
+        shield.className = 'msg-taint';
+        shield.textContent = 'Tryb tylko do odczytu (wczytano zewnętrzną treść)';
+        actions.append(shield);
+        nodes.push(shield);
+    }
     return nodes;
 }
 

@@ -21,6 +21,7 @@ final readonly class AiReply
         public ?array $traceExtra = null,
         public array $tools = [],
         public ?array $pendingApproval = null,
+        public bool $tainted = false,
     ) {
     }
 }

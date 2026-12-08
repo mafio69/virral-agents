@@ -447,6 +447,9 @@ final readonly class ChatService
         if ($reply->pendingApproval !== null) {
             $assistantMessage['pending_approval'] = $reply->pendingApproval;
         }
+        if ($reply->tainted) {
+            $assistantMessage['tainted'] = true;
+        }
         $assistantMessage['usage'] = $this->normalizeUsage($reply);
 
         return $assistantMessage;

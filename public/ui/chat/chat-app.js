@@ -13,6 +13,7 @@ import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgent
 
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
 let cachedAgentResources = null;
+let agentResourcesLoaded = false;
 
 let preparingImage = false;
 let researchPanel;
@@ -325,8 +326,13 @@ function render(state) {
             requestAnimationFrame(() => messages.scrollTo({ top: messages.scrollHeight }));
         }
         if (pageMode === 'agent' && state.authenticated === true && !state.busy) {
+            agentResourcesLoaded = true;
             void refreshAgentResources(state.messages);
         }
+    }
+    if (pageMode === 'agent' && state.authenticated === true && !agentResourcesLoaded) {
+        agentResourcesLoaded = true;
+        void refreshAgentResources(state.messages);
     }
 }
 

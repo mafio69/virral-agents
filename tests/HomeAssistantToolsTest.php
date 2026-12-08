@@ -261,4 +261,36 @@ final class HomeAssistantToolsTest extends TestCase
             putenv($prevWriteEntities === false ? 'HA_WRITE_ENTITIES' : 'HA_WRITE_ENTITIES='.$prevWriteEntities);
         }
     }
+
+    public function testCallServiceForwardsWhiteAndColorTempKelvinParameters(): void
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(200, ['Content-Type' => 'application/json'], '[]'),
+        ]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $http = new Client(['handler' => $stack, 'base_uri' => 'http://ha.local:8123/', 'http_errors' => false]);
+
+        $policy = new HomeAssistantPolicy(
+            writeServices: ['light.turn_on'],
+            writeEntities: ['light.salon_lamp_lampka'],
+        );
+        $tool = new HomeAssistantCallServiceTool('http://ha.local:8123', 'ha-token', $policy, $http);
+
+        $result = $tool->execute([
+            'domain' => 'light',
+            'service' => 'turn_on',
+            'entity_id' => 'light.salon_lamp_lampka',
+            'white' => 255,
+            'color_temp_kelvin' => 4000,
+        ], new ToolContext(userId: 1));
+
+        self::assertSame(ToolResult::STATUS_OK, $result->status);
+        self::assertCount(1, $history);
+        $sent = json_decode((string) $history[0]['request']->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('light.salon_lamp_lampka', $sent['entity_id']);
+        self::assertSame(255, $sent['white']);
+        self::assertSame(4000, $sent['color_temp_kelvin']);
+    }
 }

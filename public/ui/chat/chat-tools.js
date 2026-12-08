@@ -67,6 +67,8 @@ const PARAM_LABELS = {
     service: 'Usługa HA',
     entity_id: 'Encja HA',
     brightness_pct: 'Jasność (%)',
+    white: 'Tryb bieli (0–255)',
+    color_temp_kelvin: 'Temperatura barwowa (K)',
 };
 
 export function createApprovalCard(approval, onDecide, dom = document) {

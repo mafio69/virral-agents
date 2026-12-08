@@ -79,6 +79,18 @@ final readonly class HomeAssistantCallServiceTool implements AgentToolInterface
                     'maximum' => 100,
                     'description' => 'Opcjonalna jasność światła w procentach (1–100).',
                 ],
+                'white' => [
+                    'type' => 'integer',
+                    'minimum' => 0,
+                    'maximum' => 255,
+                    'description' => 'Opcjonalny tryb bieli bez koloru (0–255, np. 255 dla lampki).',
+                ],
+                'color_temp_kelvin' => [
+                    'type' => 'integer',
+                    'minimum' => 2000,
+                    'maximum' => 6500,
+                    'description' => 'Opcjonalna temperatura barwowa bieli w kelwinach (2000–6500, np. 4000).',
+                ],
             ],
             'required' => ['domain', 'service', 'entity_id'],
             'additionalProperties' => false,
@@ -147,6 +159,12 @@ final readonly class HomeAssistantCallServiceTool implements AgentToolInterface
         $payload = ['entity_id' => $entityId];
         if (is_int($arguments['brightness_pct'] ?? null)) {
             $payload['brightness_pct'] = $arguments['brightness_pct'];
+        }
+        if (is_int($arguments['white'] ?? null)) {
+            $payload['white'] = $arguments['white'];
+        }
+        if (is_int($arguments['color_temp_kelvin'] ?? null)) {
+            $payload['color_temp_kelvin'] = $arguments['color_temp_kelvin'];
         }
 
         try {

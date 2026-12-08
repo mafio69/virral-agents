@@ -131,7 +131,8 @@ final readonly class ImapReadOnlyClient implements MailReaderInterface
             throw new RuntimeException('connection_failed');
         }
 
-        $loginResp = $this->command($socket, 'A001', sprintf('LOGIN %s %s', self::quote($this->user), self::quote($this->password)), failCode: 'unauthorized');
+        $normalizedPassword = preg_replace('/\s+/', '', $this->password) ?? $this->password;
+        $loginResp = $this->command($socket, 'A001', sprintf('LOGIN %s %s', self::quote($this->user), self::quote($normalizedPassword)), failCode: 'unauthorized');
         if ($loginResp === []) {
             fclose($socket);
             throw new RuntimeException('unauthorized');

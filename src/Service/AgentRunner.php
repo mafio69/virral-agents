@@ -321,10 +321,14 @@ final readonly class AgentRunner
                     'Osiągnięto dzienny limit budżetu tokenów agenta. Spróbuj ponownie jutro lub zwiększ limit w konfiguracji.',
                     usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
                     tools: $toolEvents,
+                    tainted: $tainted,
                 );
             }
 
-            $activeTools = $availableRegistry->forContext($tainted);
+            $isLastIterationAfterTools = ($limit >= 4) && ($iteration === $limit - 1) && $toolEvents !== [];
+            $activeTools = $isLastIterationAfterTools
+                ? new ToolRegistry([])
+                : $availableRegistry->forContext($tainted);
             $stepReply = $client->generateWithToolCalls($workingMessages, $activeTools, $model);
 
             if ($stepReply->usage !== null) {
@@ -503,6 +507,7 @@ final readonly class AgentRunner
             'Agent osiągnął maksymalną liczbę iteracji narzędzi bez wygenerowania końcowej odpowiedzi.',
             usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
             tools: $toolEvents,
+            tainted: $tainted,
         );
     }
 

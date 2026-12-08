@@ -184,6 +184,7 @@ SQL;
             $this->pdo->exec("UPDATE users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM users)");
         }
         $this->addColumnIfNotExists('chats', 'model', "TEXT DEFAULT '".\App\Infrastructure\AI\OvhModelDefaults::MODEL."'");
+        $this->addColumnIfNotExists('chats', 'mode', "TEXT NOT NULL DEFAULT 'chat'");
         $this->addColumnIfNotExists('chat_messages', 'kind', "TEXT NOT NULL DEFAULT 'message'");
     }
 

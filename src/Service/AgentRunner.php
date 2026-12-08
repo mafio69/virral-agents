@@ -58,6 +58,34 @@ final readonly class AgentRunner
         return !$this->registry->onlyRisk(ToolRisk::Read, ToolRisk::Write, ToolRisk::Destructive)->isEmpty();
     }
 
+    public function dailyTokenBudget(): int
+    {
+        return $this->dailyTokenBudget;
+    }
+
+    public function dailyWriteLimit(): int
+    {
+        return $this->approvalPolicy->dailyWriteLimit();
+    }
+
+    /**
+     * @return list<array{name: string, description: string, risk: string}>
+     */
+    public function interactiveToolSummaries(): array
+    {
+        $tools = $this->registry->onlyRisk(ToolRisk::Read, ToolRisk::Write, ToolRisk::Destructive)->all();
+        $result = [];
+        foreach ($tools as $tool) {
+            $result[] = [
+                'name' => $tool->name(),
+                'description' => $tool->description(),
+                'risk' => $tool->risk()->value,
+            ];
+        }
+
+        return $result;
+    }
+
     /**
      * Backward-compatible read-only loop (only Read tools exposed to the model).
      *

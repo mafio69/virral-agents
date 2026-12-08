@@ -5,6 +5,8 @@ import {
     appendMessageTools,
     createApprovalCard,
     renderAuditEntries,
+    sumSessionTokens,
+    renderAgentResources,
 } from '../../public/ui/chat/chat-tools.js';
 
 class MockElement {
@@ -16,9 +18,11 @@ class MockElement {
         this.dataset = {};
         this.attributes = {};
         this.listeners = {};
+        this.style = {};
         this.disabled = false;
         this.hidden = false;
         this.type = '';
+        this.title = '';
     }
     append(...nodes) {
         for (const node of nodes) {
@@ -147,4 +151,43 @@ test('renderAuditEntries renders empty state and audit rows', () => {
     assert.equal(rows.length, 3); // header + 2 entries
     const badges = container.findAll(el => el.className.includes('audit-badge')).map(el => el.textContent);
     assert.deepEqual(badges, ['Allow', 'Deny']);
+});
+
+test('sumSessionTokens and renderAgentResources display daily budget, writes and tool permissions', () => {
+    const total = sumSessionTokens([
+        { role: 'assistant', usage: { prompt_tokens: 1000, completion_tokens: 250 } },
+        { role: 'assistant', usage: { prompt_tokens: 500, completion_tokens: 100 } },
+    ]);
+    assert.equal(total, 1850);
+
+    const bar = new MockElement('div');
+    const perms = new MockElement('div');
+    renderAgentResources(
+        bar,
+        perms,
+        {
+            tokens_today: 120000,
+            daily_token_budget: 150000,
+            writes_today: 3,
+            daily_write_limit: 15,
+            tools: [
+                { name: 'todoist_find_tasks', risk: 'read', description: 'Odczyt' },
+                { name: 'todoist_add_task', risk: 'write', description: 'Zapis' },
+            ],
+        },
+        total,
+        mockDom,
+    );
+
+    assert.equal(bar.dataset.level, 'warn');
+    const pills = bar.findAll(el => el.className === 'agent-res-pill').map(el => el.textContent);
+    assert.equal(pills.length, 3);
+    assert.ok(pills[1].includes('(80%)'));
+    assert.equal(pills[2], 'Zapisy dziś: 3 / 15');
+
+    const permChips = perms.findAll(el => el.className.includes('agent-perm-chip')).map(el => el.textContent);
+    assert.deepEqual(permChips, [
+        'todoist_find_tasks (READ · Auto)',
+        'todoist_add_task (WRITE · ASK)',
+    ]);
 });

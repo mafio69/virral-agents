@@ -49,6 +49,10 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 .brand{display:flex;align-items:center;gap:9px;color:var(--text);text-decoration:none;font-weight:650;font-size:16px;letter-spacing:-.01em;border-radius:8px}
 .brand:hover{color:var(--text)}
 .brand b{color:var(--accent);font-weight:650}
+.mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 12px 10px}
+.mode-tab{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13px;font-weight:600;text-decoration:none;transition:background .12s,color .12s,border-color .12s}
+.mode-tab:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.mode-tab[aria-current=page]{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
 #new-chat{margin:0 12px 6px;width:calc(100% - 24px)}
 #chat-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 12px;scrollbar-width:thin;scrollbar-color:#3a3e44 transparent}
 #chat-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
@@ -254,7 +258,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 <link rel="stylesheet" href="/ui/chat/chat-search-dog.css?v=20261016-sniffing">
 <link rel="stylesheet" href="/ui/chat/chat-research.css?v=20261122-compact-modal">
 </head>
-<body>
+<body data-mode="chat">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs><linearGradient id="g-mark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f45"/><stop offset="1" stop-color="#22262a"/></linearGradient></defs>
@@ -283,6 +287,11 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
         <svg class="i" aria-hidden="true"><use href="#i-panel"/></svg>
       </button>
     </div>
+
+    <nav class="mode-tabs" aria-label="Tryb pracy">
+      <a class="mode-tab" href="/chat" aria-current="page">Czat</a>
+      <a class="mode-tab" href="/agents">Moi Agenci</a>
+    </nav>
 
     <button type="button" class="btn btn-wide" id="new-chat">
       <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Nowa rozmowa</span>
@@ -409,7 +418,6 @@ echo "Cześć";
         <div class="dock-tools">
           <button type="button" id="search-toggle" class="btn btn-sm" aria-expanded="false" aria-controls="search-panel">WWW / Szukaj</button>
           <button type="button" id="research-open" class="btn btn-sm research-open" aria-haspopup="dialog">Źródła (<span id="research-open-count">0</span>)</button>
-          <button type="button" id="agent-audit-open" class="btn btn-sm" aria-haspopup="dialog">Dziennik akcji</button>
         </div>
         <form id="chat-form" class="composer" autocomplete="off">
           <button type="button" id="attach-image" class="btn btn-icon composer-plus" disabled title="Dodaj obraz lub plik tekstowy" aria-label="Dodaj obraz lub plik tekstowy">
@@ -464,6 +472,6 @@ echo "Cześć";
 
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261208-agent-approval"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents"></script>
 </body>
 </html>

@@ -44,10 +44,10 @@ final readonly class ChatService
         if ($this->usesRegistry($model)) {
             $this->modelRegistry->resolve($model);
         }
-        $id = $this->chatRepository->create($input->userId, $input->title, $model);
+        $id = $this->chatRepository->create($input->userId, $input->title, $model, $input->mode);
         $this->research->adoptDraft($input->userId, $id);
 
-        $this->logger->info('Chat created', ['chat_id' => $id, 'user_id' => $input->userId]);
+        $this->logger->info('Chat created', ['chat_id' => $id, 'user_id' => $input->userId, 'mode' => $input->mode]);
 
         return new ChatResult(
             id: $id,
@@ -55,12 +55,13 @@ final readonly class ChatService
             title: $input->title,
             createdAt: date('Y-m-d H:i:s'),
             model: $model,
+            mode: $input->mode,
         );
     }
 
-    public function getUserChats(int $userId): array
+    public function getUserChats(int $userId, ?string $mode = null): array
     {
-        $rows = $this->chatRepository->findByUserId($userId);
+        $rows = $this->chatRepository->findByUserId($userId, $mode);
 
         return array_map(
             fn (array $row) => new ChatResult(
@@ -69,6 +70,7 @@ final readonly class ChatService
                 title: $row['title'],
                 createdAt: $row['created_at'],
                 model: $this->resolveModel($row['model'] ?? null),
+                mode: (string)($row['mode'] ?? 'chat'),
             ),
             $rows
         );
@@ -89,8 +91,9 @@ final readonly class ChatService
         $messages = $this->attachUsageToMessages(
             $this->chatRepository->findMessagesByChatId($chatId)
         );
+        $chatMode = (string)($chat['mode'] ?? 'chat');
         $pendingApproval = null;
-        if ($this->agentApprovalRepository !== null) {
+        if ($chatMode === 'agent' && $this->agentApprovalRepository !== null) {
             $pending = $this->agentApprovalRepository->findPendingForChat($chatId, $userId);
             if ($pending !== null) {
                 $pendingApproval = [
@@ -111,6 +114,7 @@ final readonly class ChatService
             messages: $messages,
             model: $this->resolveModel($chat['model'] ?? null),
             pendingApproval: $pendingApproval,
+            mode: $chatMode,
         );
     }
 
@@ -197,11 +201,12 @@ final readonly class ChatService
         $startNs = (int) hrtime(true);
         // Add assistant message
         try {
+            $isAgentChat = (($chat['mode'] ?? 'chat') === 'agent');
             if ($input->research) {
                 $reply = $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
             } elseif ($this->replyGenerator instanceof ChatReplyGenerator) {
                 $toolContext = new \App\Dto\Agent\ToolContext(userId: $input->userId, chatId: $input->chatId);
-                $reply = $this->replyGenerator->generate($client, $messageHistory, $apiModel, $input->search, $toolContext);
+                $reply = $this->replyGenerator->generate($client, $messageHistory, $apiModel, $input->search, $toolContext, $isAgentChat);
             } else {
                 $reply = $this->replyGenerator->generate($client, $messageHistory, $apiModel, $input->search);
             }
@@ -346,6 +351,22 @@ final readonly class ChatService
         }
 
         return $this->agentAuditRepository->findRecentForUser($userId, $limit);
+    }
+
+    /**
+     * Returns daily resource consumption, limits, and active tools for the "Moi Agenci" view.
+     *
+     * @return array{tokens_today: int, daily_token_budget: int, writes_today: int, daily_write_limit: int, tools: list<array{name: string, description: string, risk: string}>}
+     */
+    public function getAgentResources(int $userId): array
+    {
+        return [
+            'tokens_today' => $this->chatUsageRepository?->sumTokensToday() ?? 0,
+            'daily_token_budget' => $this->agentRunner?->dailyTokenBudget() ?? AgentRunner::DEFAULT_DAILY_TOKEN_BUDGET,
+            'writes_today' => $this->agentAuditRepository?->countExecutedWritesToday() ?? 0,
+            'daily_write_limit' => $this->agentRunner?->dailyWriteLimit() ?? ApprovalPolicy::DEFAULT_DAILY_WRITE_LIMIT,
+            'tools' => $this->agentRunner?->interactiveToolSummaries() ?? [],
+        ];
     }
 
     /**

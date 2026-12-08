@@ -17,20 +17,28 @@ final readonly class ChatRepository
         $this->store = new ProtectedStore($pdo, $cipher);
     }
 
-    public function create(int $userId, string $title, ?string $model = null): int
+    public function create(int $userId, string $title, ?string $model = null, string $mode = 'chat'): int
     {
         return $this->store->insert('chats', [
             'user_id' => $userId, 'title' => $title, 'created_at' => date('Y-m-d H:i:s'),
             'model' => \App\Infrastructure\AI\OvhModelDefaults::resolve($model),
+            'mode' => $mode === 'agent' ? 'agent' : 'chat',
         ]);
     }
 
-    public function findByUserId(int $userId): array
+    public function findByUserId(int $userId, ?string $mode = null): array
     {
-        $stmt = $this->pdo->prepare(
-            'SELECT id, user_id, title, created_at, model FROM chats WHERE user_id = :user_id ORDER BY created_at DESC'
-        );
-        $stmt->execute(['user_id' => $userId]);
+        if ($mode === 'chat' || $mode === 'agent') {
+            $stmt = $this->pdo->prepare(
+                'SELECT id, user_id, title, created_at, model, mode FROM chats WHERE user_id = :user_id AND mode = :mode ORDER BY created_at DESC'
+            );
+            $stmt->execute(['user_id' => $userId, 'mode' => $mode]);
+        } else {
+            $stmt = $this->pdo->prepare(
+                'SELECT id, user_id, title, created_at, model, mode FROM chats WHERE user_id = :user_id ORDER BY created_at DESC'
+            );
+            $stmt->execute(['user_id' => $userId]);
+        }
 
         return array_map(fn (array $row): array => $this->store->decrypt('chats', $row), $stmt->fetchAll(PDO::FETCH_ASSOC));
     }
@@ -38,7 +46,7 @@ final readonly class ChatRepository
     public function findById(int $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, user_id, title, created_at, model FROM chats WHERE id = :id'
+            'SELECT id, user_id, title, created_at, model, mode FROM chats WHERE id = :id'
         );
         $stmt->execute(['id' => $id]);
 

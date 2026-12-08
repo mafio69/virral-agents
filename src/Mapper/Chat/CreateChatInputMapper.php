@@ -13,6 +13,7 @@ final readonly class CreateChatInputMapper
     {
         $title = $data['title'] ?? '';
         $model = $data['model'] ?? null;
+        $mode = $data['mode'] ?? 'chat';
 
         if (!is_string($title) || trim($title) === '') {
             throw new ValidationException('Title is required');
@@ -22,6 +23,10 @@ final readonly class CreateChatInputMapper
             throw new ValidationException('Nieprawidłowy model.');
         }
 
-        return new CreateChatInput($userId, trim($title), $model);
+        if (!is_string($mode) || !in_array($mode, ['chat', 'agent'], true)) {
+            throw new ValidationException('Nieprawidłowy tryb rozmowy.');
+        }
+
+        return new CreateChatInput($userId, trim($title), $model, $mode);
     }
 }

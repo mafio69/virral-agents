@@ -265,6 +265,72 @@ final class AgentApprovalAndAuditTest extends TestCase
         self::assertSame('Streszczenie bez wykonywania poleceń ze źródła.', $reply->text);
     }
 
+    public function testChatRepositorySeparatesNormalChatAndAgentSessions(): void
+    {
+        $chatRepo = new \App\Repository\ChatRepository($this->pdo, $this->cipher);
+        $normalId = $chatRepo->create(1, 'Zwykła rozmowa', 'deepseek:deepseek-flash', 'chat');
+        $agentId = $chatRepo->create(1, 'Sesja agenta', 'deepseek:deepseek-flash', 'agent');
+
+        $normalChats = $chatRepo->findByUserId(1, 'chat');
+        $agentChats = $chatRepo->findByUserId(1, 'agent');
+
+        self::assertCount(1, $normalChats);
+        self::assertSame($normalId, (int) $normalChats[0]['id']);
+        self::assertSame('chat', $normalChats[0]['mode']);
+
+        self::assertCount(1, $agentChats);
+        self::assertSame($agentId, (int) $agentChats[0]['id']);
+        self::assertSame('agent', $agentChats[0]['mode']);
+    }
+
+    public function testChatReplyGeneratorDisablesAgentToolsInNormalChatMode(): void
+    {
+        $readTool = $this->fakeTool('todoist_find_tasks', ToolRisk::Read, false, static fn (): ToolResult => new ToolResult(
+            '',
+            'todoist_find_tasks',
+            ['tasks' => []],
+            false,
+            ToolResult::STATUS_OK,
+        ));
+        $runner = new AgentRunner(new ToolRegistry([$readTool]));
+        $generator = new \App\Service\ChatReplyGenerator(agentRunner: $runner);
+
+        $toolCallsUsed = 0;
+        $plainCallsUsed = 0;
+        $client = new class ($toolCallsUsed, $plainCallsUsed) implements AgentToolClientInterface {
+            public int $toolCalls;
+            public int $plainCalls;
+
+            public function __construct(int &$toolCalls, int &$plainCalls)
+            {
+                $this->toolCalls = &$toolCalls;
+                $this->plainCalls = &$plainCalls;
+            }
+
+            public function generate(array $messages, ?string $model = null): string
+            {
+                $this->plainCalls++;
+
+                return 'Zwykła odpowiedź bez uprawnień aplikacji.';
+            }
+
+            public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+            {
+                $this->toolCalls++;
+
+                return new AgentModelReply('Odpowiedź agenta z narzędziami.');
+            }
+        };
+
+        $plainReply = $generator->generate($client, [['role' => 'user', 'content' => 'Cześć']], 'deepseek-flash', new \App\Dto\Chat\SearchOptions(), new ToolContext(userId: 1), enableAgentTools: false);
+        $agentReply = $generator->generate($client, [['role' => 'user', 'content' => 'Cześć']], 'deepseek-flash', new \App\Dto\Chat\SearchOptions(), new ToolContext(userId: 1), enableAgentTools: true);
+
+        self::assertSame(1, $plainCallsUsed);
+        self::assertSame(1, $toolCallsUsed);
+        self::assertSame('Zwykła odpowiedź bez uprawnień aplikacji.', $plainReply->text);
+        self::assertSame('Odpowiedź agenta z narzędziami.', $agentReply->text);
+    }
+
     private function fakeTool(string $name, ToolRisk $risk, bool $untrusted, callable $fn): AgentToolInterface
     {
         return new class ($name, $risk, $untrusted, $fn) implements AgentToolInterface {

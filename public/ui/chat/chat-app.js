@@ -1,7 +1,7 @@
 import { ChatPreferences } from './chat-preferences.js?v=20261013-6';
 import { enhanceModelPicker } from './chat-model-picker.js?v=20261015-picker';
-import { ChatApi } from './chat-api.js?v=20261208-agent-approval';
-import { ChatController, handleComposerKey } from './chat-controller.js?v=20261122-smart-ux';
+import { ChatApi } from './chat-api.js?v=20261208-my-agents';
+import { ChatController, handleComposerKey } from './chat-controller.js?v=20261208-my-agents';
 import { mountSearchDog } from './chat-search-dog.js?v=20261016-sniffing';
 import { ResearchModal } from './chat-research-modal.js?v=20261122-compact-modal';
 import { ResearchPanel, continueResearch } from './chat-research.js?v=20261122-compact-modal';
@@ -9,7 +9,10 @@ import { SearchFilters } from './chat-search-filters.js?v=20261102-filters';
 import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
-import { appendMessageTools, createApprovalCard, renderAuditEntries } from './chat-tools.js?v=20261208-agent-approval';
+import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents';
+
+const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
+let cachedAgentResources = null;
 
 let preparingImage = false;
 let researchPanel;
@@ -321,6 +324,9 @@ function render(state) {
         if (nearBottom || changedChat || state.pendingMessage) {
             requestAnimationFrame(() => messages.scrollTo({ top: messages.scrollHeight }));
         }
+        if (pageMode === 'agent' && state.authenticated === true && !state.busy) {
+            void refreshAgentResources(state.messages);
+        }
     }
 }
 
@@ -329,7 +335,7 @@ const controller = new ChatController(new ChatApi({
         try { return localStorage.getItem('token') || ''; } catch { return ''; }
     },
 }), render, new ChatPreferences(), Array.from(connection.options)
-    .filter(option => option.value).map(option => ({ id: option.value, name: option.textContent })));
+    .filter(option => option.value).map(option => ({ id: option.value, name: option.textContent })), pageMode);
 
 setSidebar(!mobile.matches);
 mobile.addEventListener('change', () => setSidebar(!mobile.matches));
@@ -648,4 +654,20 @@ if (auditCloseButton && auditDialog) {
 }
 if (auditRefreshButton) {
     auditRefreshButton.addEventListener('click', () => { void loadAgentAudit(); });
+}
+
+async function refreshAgentResources(currentMessages = []) {
+    const bar = byId('agent-resource-bar');
+    const perms = byId('agent-perms-list');
+    if (!bar && !perms) {
+        return;
+    }
+    try {
+        cachedAgentResources = await controller.api.getAgentResources();
+        renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
+    } catch {
+        if (cachedAgentResources) {
+            renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
+        }
+    }
 }

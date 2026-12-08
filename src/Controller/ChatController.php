@@ -26,7 +26,9 @@ final readonly class ChatController
     public function list(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $userId = (int)$request->getAttribute('userId');
-        $chats = $this->chatService->getUserChats($userId);
+        $modeParam = $request->getQueryParams()['mode'] ?? null;
+        $mode = is_string($modeParam) && in_array($modeParam, ['chat', 'agent'], true) ? $modeParam : null;
+        $chats = $this->chatService->getUserChats($userId, $mode);
 
         return JsonResponder::respond($response, $chats);
     }
@@ -95,6 +97,14 @@ final readonly class ChatController
         $entries = $this->chatService->getAgentAuditLog($userId, $limit);
 
         return JsonResponder::respond($response, ['entries' => $entries]);
+    }
+
+    public function agentResources(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $resources = $this->chatService->getAgentResources($userId);
+
+        return JsonResponder::respond($response, $resources);
     }
 
     public function listConnections(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

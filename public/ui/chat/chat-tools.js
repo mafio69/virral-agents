@@ -209,3 +209,83 @@ export function renderAuditEntries(container, entries, dom = document) {
 
     return container;
 }
+
+export function sumSessionTokens(messages) {
+    if (!Array.isArray(messages)) {
+        return 0;
+    }
+    let total = 0;
+    for (const message of messages) {
+        const usage = message?.usage;
+        if (!usage || typeof usage !== 'object') {
+            continue;
+        }
+        const prompt = Number.isFinite(usage.prompt_tokens) ? usage.prompt_tokens : 0;
+        const completion = Number.isFinite(usage.completion_tokens) ? usage.completion_tokens : 0;
+        total += Math.max(0, prompt) + Math.max(0, completion);
+    }
+    return total;
+}
+
+export function renderAgentResources(barContainer, permsContainer, resources, sessionTokens = 0, dom = document) {
+    const tokensToday = Number.isFinite(resources?.tokens_today) ? resources.tokens_today : 0;
+    const tokenBudget = Number.isFinite(resources?.daily_token_budget) && resources.daily_token_budget > 0
+        ? resources.daily_token_budget
+        : 150000;
+    const writesToday = Number.isFinite(resources?.writes_today) ? resources.writes_today : 0;
+    const writeLimit = Number.isFinite(resources?.daily_write_limit) && resources.daily_write_limit > 0
+        ? resources.daily_write_limit
+        : 15;
+    const pct = Math.min(100, Math.round((tokensToday / tokenBudget) * 100));
+    const level = pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok';
+
+    if (barContainer) {
+        barContainer.replaceChildren();
+        barContainer.dataset.level = level;
+
+        const sessionPill = dom.createElement('span');
+        sessionPill.className = 'agent-res-pill';
+        sessionPill.textContent = `Sesja: ${sessionTokens.toLocaleString('pl-PL')} tok.`;
+
+        const budgetPill = dom.createElement('span');
+        budgetPill.className = 'agent-res-pill';
+        budgetPill.textContent = `Dziś: ${tokensToday.toLocaleString('pl-PL')} / ${tokenBudget.toLocaleString('pl-PL')} tok. (${pct}%)`;
+
+        const meter = dom.createElement('span');
+        meter.className = 'agent-meter';
+        meter.setAttribute('aria-hidden', 'true');
+        const fill = dom.createElement('span');
+        fill.className = 'agent-meter-fill';
+        fill.style.width = `${pct}%`;
+        meter.append(fill);
+
+        const writesPill = dom.createElement('span');
+        writesPill.className = 'agent-res-pill';
+        writesPill.textContent = `Zapisy dziś: ${writesToday} / ${writeLimit}`;
+
+        barContainer.append(sessionPill, budgetPill, meter, writesPill);
+    }
+
+    if (permsContainer) {
+        permsContainer.replaceChildren();
+        const tools = Array.isArray(resources?.tools) ? resources.tools : [];
+        if (tools.length === 0) {
+            const empty = dom.createElement('span');
+            empty.className = 'agent-perm-empty';
+            empty.textContent = 'Brak skonfigurowanych uprawnień aplikacji (ustaw klucze w .env).';
+            permsContainer.append(empty);
+            return;
+        }
+        for (const tool of tools) {
+            const chip = dom.createElement('span');
+            const risk = String(tool.risk || 'read').toLowerCase();
+            chip.className = 'agent-perm-chip agent-perm-' + risk;
+            const riskLabel = risk === 'read' ? 'READ · Auto' : risk.toUpperCase() + ' · ASK';
+            chip.textContent = `${tool.name} (${riskLabel})`;
+            if (tool.description) {
+                chip.title = tool.description;
+            }
+            permsContainer.append(chip);
+        }
+    }
+}

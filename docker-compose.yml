@@ -62,7 +62,7 @@ services:
     # dev-start.sh selects root under rootless Docker, where it is the host user.
     command: ["sh", "-c", "sed -i 's/^user .*/user ${NGINX_WORKER_USER:-nginx};/' /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'"]
     ports:
-      - "${APP_PORT:-8181}:80"
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-8181}:80"
     volumes:
       - ./:/var/www
       - ./docker/nginx:/etc/nginx/conf.d

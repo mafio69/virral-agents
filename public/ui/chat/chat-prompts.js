@@ -4,12 +4,17 @@ export const DEFAULT_AGENT_PROMPTS = [
     {
         id: 'default-morning-brief',
         title: 'Poranny przegląd (Kalendarz + Gmail + Todoist)',
-        text: 'Zrób zestawienie wydarzeń z kalendarza do końca tygodnia roboczego (lub na 3 dni do przodu), omów dzisiejszą pocztę z Gmaila według priorytetów (P1–P3) i wypisz moje zadania na dziś w Todoist.',
+        text: 'Zrób zestawienie wydarzeń z kalendarza do końca tygodnia roboczego (lub na 3 dni do przodu), omów dzisiejszą pocztę z Gmaila według priorytetów (P1–P3) i wypisz moje zadania na dziś w Todoist. Podziel odpowiedź na działy i dla każdego działu przygotuj co najmniej jeden obrazek.',
     },
     {
         id: 'default-mail-triage',
         title: 'Pilna poczta Gmail (P1–P3)',
-        text: 'Sprawdź ostatnie maile z Gmaila o priorytecie co najmniej P3 (urzędy gov.pl/ZUS/US, ludzie, płatności i kończące się subskrypcje) i przygotuj zwięzłe podsumowanie.',
+        text: 'Sprawdź ostatnie maile z Gmaila o priorytecie co najmniej P3 (urzędy gov.pl/ZUS/US, ludzie, płatności i kończące się subskrypcje) i przygotuj zwięzłe podsumowanie. Podziel je na działy i dla każdego działu przygotuj co najmniej jeden obrazek.',
+    },
+    {
+        id: 'default-news-brief',
+        title: 'Przegląd wiadomości (Polska + Europa + Świat)',
+        text: 'Sprawdź najnowsze wiadomości z kraju, Europy, świata zachodniego i reszty świata. Podziel przegląd na działy i dla każdego działu przygotuj co najmniej jeden obrazek.',
     },
 ];
 

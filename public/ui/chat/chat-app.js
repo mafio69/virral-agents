@@ -1,7 +1,7 @@
 import { ChatPreferences } from './chat-preferences.js?v=20261013-6';
 import { enhanceModelPicker } from './chat-model-picker.js?v=20261015-picker';
-import { ChatApi } from './chat-api.js?v=20261122-compact-modal';
-import { ChatController, handleComposerKey } from './chat-controller.js?v=20261122-smart-ux';
+import { ChatApi } from './chat-api.js?v=20261208-my-agents-8';
+import { ChatController, handleComposerKey } from './chat-controller.js?v=20261208-my-agents-3';
 import { mountSearchDog } from './chat-search-dog.js?v=20261016-sniffing';
 import { ResearchModal } from './chat-research-modal.js?v=20261122-compact-modal';
 import { ResearchPanel, continueResearch } from './chat-research.js?v=20261122-compact-modal';
@@ -9,6 +9,13 @@ import { SearchFilters } from './chat-search-filters.js?v=20261102-filters';
 import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
+import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-9';
+import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261208-my-agents-5';
+import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
+
+const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
+let cachedAgentResources = null;
+let agentResourcesLoaded = false;
 
 let preparingImage = false;
 let researchPanel;
@@ -105,6 +112,7 @@ function messageNode(message) {
         const avatar = element('div', 'avatar');
         avatar.append(icon('i-mark'));
         const actions = element('div', 'msg-actions');
+        appendMessageTools(actions, message);
         appendMessageUsage(actions, message);
         const copy = element('button', 'btn-ghost', 'Kopiuj');
         copy.type = 'button';
@@ -118,6 +126,12 @@ function messageNode(message) {
             }
         });
         actions.append(copy);
+        if (message.pending_approval) {
+            const card = createApprovalCard(message.pending_approval, handleApprovalDecision);
+            if (card) {
+                body.append(card);
+            }
+        }
         body.append(actions);
         article.append(avatar);
     }
@@ -170,6 +184,14 @@ function render(state) {
     const searchToggle = byId('search-toggle');
     if (searchToggle) {
         searchToggle.disabled = blocked;
+    }
+    const auditOpen = byId('agent-audit-open');
+    if (auditOpen) {
+        auditOpen.disabled = state.authenticated !== true || state.loading;
+    }
+    const promptsOpen = byId('agent-prompts-open');
+    if (promptsOpen) {
+        promptsOpen.disabled = state.authenticated !== true || state.loading;
     }
 
     const statusText = state.busy ? state.searchActivity === 'searching' ? 'Szukam źródeł i przygotowuję odpowiedź…' : 'Model przygotowuje odpowiedź…'
@@ -289,6 +311,14 @@ function render(state) {
         const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
         const changedChat = renderedMessages !== state.messages;
         thread.replaceChildren(...state.messages.map(messageNode));
+        const activePending = state.activeChat?.pendingApproval;
+        if (activePending && activePending.status === 'waiting_approval'
+            && !state.messages.some(item => item.pending_approval?.id === activePending.id)) {
+            const card = createApprovalCard(activePending, handleApprovalDecision);
+            if (card) {
+                thread.append(card);
+            }
+        }
         if (state.pendingMessage) {
             thread.append(messageNode(state.pendingMessage));
         }
@@ -298,9 +328,21 @@ function render(state) {
         renderedMessages = state.messages;
         renderedPending = state.pendingMessage;
         renderedBusy = state.busy;
+        const taintBanner = byId('agent-taint-banner');
+        if (taintBanner) {
+            taintBanner.hidden = !state.messages.some(item => item?.tainted === true);
+        }
         if (nearBottom || changedChat || state.pendingMessage) {
             requestAnimationFrame(() => messages.scrollTo({ top: messages.scrollHeight }));
         }
+        if (pageMode === 'agent' && state.authenticated === true && !state.busy) {
+            agentResourcesLoaded = true;
+            void refreshAgentResources(state.messages);
+        }
+    }
+    if (pageMode === 'agent' && state.authenticated === true && !agentResourcesLoaded) {
+        agentResourcesLoaded = true;
+        void refreshAgentResources(state.messages);
     }
 }
 
@@ -309,7 +351,7 @@ const controller = new ChatController(new ChatApi({
         try { return localStorage.getItem('token') || ''; } catch { return ''; }
     },
 }), render, new ChatPreferences(), Array.from(connection.options)
-    .filter(option => option.value).map(option => ({ id: option.value, name: option.textContent })));
+    .filter(option => option.value).map(option => ({ id: option.value, name: option.textContent })), pageMode);
 
 setSidebar(!mobile.matches);
 mobile.addEventListener('change', () => setSidebar(!mobile.matches));
@@ -578,3 +620,336 @@ byId('image-file').addEventListener('change', async event => {
         render(controller.state);
     }
 });
+
+async function handleApprovalDecision(approvalId, decision) {
+    const result = await controller.api.decideAgentApproval(approvalId, decision);
+    const updatedMessages = controller.state.messages.map(item => (
+        item.pending_approval?.id === approvalId
+            ? { ...item, pending_approval: { ...item.pending_approval, status: decision === 'allow' ? 'allowed' : 'denied' } }
+            : item
+    ));
+    const nextChat = controller.state.activeChat
+        ? { ...controller.state.activeChat, pendingApproval: null }
+        : null;
+    controller.update({
+        activeChat: nextChat,
+        messages: [...updatedMessages, result.message],
+        error: '',
+    });
+}
+
+const auditDialog = byId('agent-audit-dialog');
+const auditBody = byId('agent-audit-body');
+const auditOpenButton = byId('agent-audit-open');
+const auditCloseButton = byId('agent-audit-close');
+const auditRefreshButton = byId('agent-audit-refresh');
+
+async function loadAgentAudit() {
+    if (!auditBody) {
+        return;
+    }
+    auditBody.replaceChildren(element('p', 'audit-empty', 'Wczytywanie dziennika akcji…'));
+    try {
+        const entries = await controller.api.getAgentAudit(50);
+        renderAuditEntries(auditBody, entries);
+    } catch (error) {
+        auditBody.replaceChildren(element('p', 'audit-empty', error?.message || 'Nie udało się wczytać dziennika akcji.'));
+    }
+}
+
+if (auditOpenButton && auditDialog) {
+    auditOpenButton.addEventListener('click', () => {
+        if (!auditDialog.open) {
+            auditDialog.showModal();
+        }
+        void loadAgentAudit();
+    });
+}
+if (auditCloseButton && auditDialog) {
+    auditCloseButton.addEventListener('click', () => auditDialog.close());
+}
+if (auditRefreshButton) {
+    auditRefreshButton.addEventListener('click', () => { void loadAgentAudit(); });
+}
+
+async function refreshAgentResources(currentMessages = []) {
+    const bar = byId('agent-resource-bar');
+    const perms = byId('agent-perms-list');
+    if (!bar && !perms) {
+        return;
+    }
+    try {
+        cachedAgentResources = await controller.api.getAgentResources();
+        renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
+    } catch {
+        if (cachedAgentResources) {
+            renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
+        }
+    }
+    void refreshAgentMemoryCount();
+}
+
+const budgetAddBtn = byId('agent-budget-add');
+if (budgetAddBtn) {
+    budgetAddBtn.addEventListener('click', async () => {
+        budgetAddBtn.disabled = true;
+        try {
+            cachedAgentResources = await controller.api.addExtraAgentTokens();
+            renderAgentResources(byId('agent-resource-bar'), byId('agent-perms-list'), cachedAgentResources, sumSessionTokens(controller.state.messages));
+            controller.update({ notice: 'Dodano +50 000 tokenów do Twojego dzisiejszego limitu agenta.', error: '' });
+        } catch (error) {
+            controller.update({ error: error?.message || 'Nie udało się dodać dodatkowych tokenów.', notice: '' });
+        } finally {
+            budgetAddBtn.disabled = false;
+        }
+    });
+}
+
+const promptsStore = new SavedPromptsStore();
+const promptsDialog = byId('agent-prompts-dialog');
+const promptsOpenBtn = byId('agent-prompts-open');
+const promptsCloseBtn = byId('agent-prompts-close');
+const promptsListEl = byId('agent-prompts-list');
+const promptForm = byId('agent-prompt-form');
+const promptTitleInput = byId('agent-prompt-title');
+const promptTextInput = byId('agent-prompt-text');
+const promptMsgEl = byId('agent-prompt-msg');
+
+function syncSavedPromptsUi() {
+    const prompts = promptsStore.list();
+    if (promptsListEl) {
+        renderSavedPrompts(promptsListEl, prompts, {
+            onUse: (item) => {
+                controller.setDraft(item.text);
+                autosize();
+                promptsDialog?.close();
+                input.focus();
+            },
+            onSend: async (item) => {
+                promptsDialog?.close();
+                controller.setDraft(item.text);
+                autosize();
+                await controller.send();
+            },
+            onDelete: (item) => {
+                promptsStore.remove(item.id);
+                syncSavedPromptsUi();
+            },
+        });
+    }
+    if (pageMode === 'agent') {
+        const suggest = document.querySelector('.empty .suggest');
+        if (suggest) {
+            suggest.replaceChildren();
+            for (const item of prompts.slice(0, 4)) {
+                const btn = element('button', 'btn btn-sm', item.title);
+                btn.type = 'button';
+                btn.dataset.suggest = item.text;
+                suggest.append(btn);
+            }
+        }
+    }
+}
+
+if (promptsOpenBtn && promptsDialog) {
+    promptsOpenBtn.addEventListener('click', () => {
+        if (promptMsgEl) {
+            promptMsgEl.textContent = '';
+        }
+        if (promptTextInput && !promptTextInput.value.trim() && input.value.trim()) {
+            promptTextInput.value = input.value.trim();
+        }
+        syncSavedPromptsUi();
+        if (!promptsDialog.open) {
+            promptsDialog.showModal();
+        }
+    });
+}
+if (promptsCloseBtn && promptsDialog) {
+    promptsCloseBtn.addEventListener('click', () => promptsDialog.close());
+}
+if (promptForm && promptTitleInput && promptTextInput) {
+    promptForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const saved = promptsStore.add(promptTitleInput.value, promptTextInput.value);
+        if (!saved) {
+            if (promptMsgEl) {
+                promptMsgEl.textContent = 'Wpisz nazwę i treść promptu.';
+            }
+            return;
+        }
+        promptTitleInput.value = '';
+        promptTextInput.value = '';
+        if (promptMsgEl) {
+            promptMsgEl.textContent = 'Zapisano prompt.';
+        }
+        syncSavedPromptsUi();
+    });
+}
+if (pageMode === 'agent') {
+    syncSavedPromptsUi();
+}
+
+const memoryDialog = byId('agent-memory-dialog');
+const memoryOpenBtn = byId('agent-memory-open');
+const memoryCloseBtn = byId('agent-memory-close');
+const memoryCountEl = byId('agent-memory-count');
+const memoryListEl = byId('agent-memory-list');
+const memoryForm = byId('agent-memory-form');
+const memoryCategoryInput = byId('agent-memory-category');
+const memoryTitleInput = byId('agent-memory-input-title');
+const memoryContentInput = byId('agent-memory-input-content');
+const memoryMsgEl = byId('agent-memory-msg');
+const memorySubmitBtn = byId('agent-memory-submit');
+const memoryCancelEditBtn = byId('agent-memory-cancel-edit');
+let editingMemoryId = null;
+
+function setMemoryCount(count) {
+    const countEl = byId('agent-memory-count');
+    if (countEl) {
+        countEl.textContent = String(count);
+    }
+}
+
+function resetMemoryForm() {
+    editingMemoryId = null;
+    if (memoryCategoryInput) {
+        memoryCategoryInput.value = 'fact';
+    }
+    if (memoryTitleInput) {
+        memoryTitleInput.value = '';
+    }
+    if (memoryContentInput) {
+        memoryContentInput.value = '';
+    }
+    if (memorySubmitBtn) {
+        memorySubmitBtn.textContent = 'Zapisz w pamięci';
+    }
+    if (memoryCancelEditBtn) {
+        memoryCancelEditBtn.hidden = true;
+    }
+}
+
+async function refreshAgentMemoryCount() {
+    if (pageMode !== 'agent' || !byId('agent-memory-count')) {
+        return;
+    }
+    try {
+        const items = await controller.api.getAgentMemory();
+        setMemoryCount(items.length);
+    } catch {
+        // Ignore transient badge refresh errors.
+    }
+}
+
+async function loadAgentMemory() {
+    if (!memoryListEl) {
+        return;
+    }
+    memoryListEl.replaceChildren(element('p', 'audit-empty', 'Wczytywanie pamięci agenta…'));
+    try {
+        const items = await controller.api.getAgentMemory();
+        setMemoryCount(items.length);
+        renderMemoryEntries(memoryListEl, items, {
+            onEdit: (item) => {
+                editingMemoryId = item.id;
+                if (memoryCategoryInput) {
+                    memoryCategoryInput.value = item.category || 'fact';
+                }
+                if (memoryTitleInput) {
+                    memoryTitleInput.value = item.title || '';
+                }
+                if (memoryContentInput) {
+                    memoryContentInput.value = item.content || '';
+                }
+                if (memorySubmitBtn) {
+                    memorySubmitBtn.textContent = 'Zapisz zmiany';
+                }
+                if (memoryCancelEditBtn) {
+                    memoryCancelEditBtn.hidden = false;
+                }
+                if (memoryMsgEl) {
+                    memoryMsgEl.textContent = 'Edytujesz istniejący wpis pamięci.';
+                }
+                memoryTitleInput?.focus();
+            },
+            onDelete: async (item) => {
+                try {
+                    await controller.api.deleteAgentMemory(item.id);
+                    if (editingMemoryId === item.id) {
+                        resetMemoryForm();
+                    }
+                    if (memoryMsgEl) {
+                        memoryMsgEl.textContent = 'Usunięto wpis z pamięci.';
+                    }
+                    await loadAgentMemory();
+                } catch (error) {
+                    if (memoryMsgEl) {
+                        memoryMsgEl.textContent = error?.message || 'Nie udało się usunąć wpisu.';
+                    }
+                }
+            },
+        });
+    } catch (error) {
+        memoryListEl.replaceChildren(element('p', 'audit-empty', error?.message || 'Nie udało się wczytać pamięci agenta.'));
+    }
+}
+
+if (memoryOpenBtn && memoryDialog) {
+    memoryOpenBtn.addEventListener('click', () => {
+        if (memoryMsgEl) {
+            memoryMsgEl.textContent = '';
+        }
+        resetMemoryForm();
+        if (!memoryDialog.open) {
+            memoryDialog.showModal();
+        }
+        void loadAgentMemory();
+    });
+}
+if (memoryCloseBtn && memoryDialog) {
+    memoryCloseBtn.addEventListener('click', () => memoryDialog.close());
+}
+if (memoryCancelEditBtn) {
+    memoryCancelEditBtn.addEventListener('click', () => {
+        resetMemoryForm();
+        if (memoryMsgEl) {
+            memoryMsgEl.textContent = '';
+        }
+    });
+}
+if (memoryForm && memoryTitleInput && memoryContentInput) {
+    memoryForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const payload = {
+            category: memoryCategoryInput?.value || 'fact',
+            title: memoryTitleInput.value.trim(),
+            content: memoryContentInput.value.trim(),
+        };
+        if (!payload.title || !payload.content) {
+            if (memoryMsgEl) {
+                memoryMsgEl.textContent = 'Wpisz tytuł i treść wpisu pamięci.';
+            }
+            return;
+        }
+        try {
+            if (editingMemoryId !== null) {
+                await controller.api.updateAgentMemory(editingMemoryId, payload);
+                if (memoryMsgEl) {
+                    memoryMsgEl.textContent = 'Zaktualizowano wpis pamięci.';
+                }
+            } else {
+                await controller.api.createAgentMemory(payload);
+                if (memoryMsgEl) {
+                    memoryMsgEl.textContent = 'Zapisano w szyfrowanej pamięci.';
+                }
+            }
+            resetMemoryForm();
+            await loadAgentMemory();
+        } catch (error) {
+            if (memoryMsgEl) {
+                memoryMsgEl.textContent = error?.message || 'Nie udało się zapisać wpisu pamięci.';
+            }
+        }
+    });
+}

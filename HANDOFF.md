@@ -7,31 +7,19 @@
 - Historia trafia do `CHANGELOG.md`, stan projektu do `STATUS.md`, trwałe mechanizmy do `REPO.md`.
 - Bez sekretów, haseł, tokenów i ścieżek do nich.
 
-Szablon:
-
-```markdown
-## RRRR-MM-DD — <temat sesji>
-- Gałąź / ostatni commit:
-- Zrobione w tej sesji (niezacommitowane lub niezweryfikowane):
-- Od czego zacząć:
-- Pułapki:
-```
-
 ---
 
-## 2026-11-22 — Autodeploy przez Tailscale + wcześniejsze listy wyszukiwań i Smart UX
+## 2026-12-06 — Przerwa w trakcie testu manualnego Etapu 1 (`#69-547`)
 
-- **Gałąź:** `develop` (scalone `feat/autodeploy-tailscale`, pushnięte na `origin/develop`, zaktualizowany PR #31 → `master`). Walidacja: formatter 0/200, PHPUnit 331/331 (1500 asercji), UI 124/124.
+- **Gałąź / stan:** `feat/agent-slice-1-todoist-read` (zacommitowane lokalnie: Etap 1 `172f94a` + poprawki `bin/restoreDevPass.sh` i `bin/restore-dev-user.php` + handoff/status; **bez push i bez scalania**). Aplikacja dev działa lokalnie na `http://localhost:8585` (`./dev-start.sh`, `.env` z Latitude).
 - **Zrobione w tej sesji:**
-  - Autodeploy (`.github/workflows/deploy.yml`, `bin/deploy-prod.sh`, `docs/DEPLOY.md`, `tests/ui/deploy-prod.test.mjs`): start automatyczny po zielonym `Tests` na `push` do `master`, Tailscale OAuth (`tag:ci`) + SSH (`StrictHostKeyChecking=yes`), `git pull --ff-only`, warunkowy `composer install --no-dev` w obrazie `app`, `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate app` i `nginx`, healthcheck HTTP 200 (`/api/ai-connections`).
-  - Wcześniej dziś na `develop` (PR #31): listy wyszukiwań (`pool`/`ephemeral` + `saved` + kosz), Smart UX czatu, lżejszy modal (`Nowa sesja`, `Nowy prompt`, `Kontynuuj`), przycisk `+` (obraz/plik tekstowy), porządek `APP_PORT`/`LANGFUSE_BASE_URL`, limit `8192` tokenów u wszystkich dostawców AI i scalanie ról w `OpenRouterProvider`.
-- **Od czego zacząć:**
-  1. Konfiguracja jednorazowa z `docs/DEPLOY.md` (Tailscale ACL dla `tag:ci`, OAuth Client, klucz SSH i 7 sekretów w GitHub Environment `production`) oraz weryfikacja `APP_PORT` / `LANGFUSE_BASE_URL` w `.env` na Optiplexie.
-  2. Po zielonym CI na PR #31: merge do `master` (uruchomi pierwszy autodeploy).
-  3. Kolejne z `STATUS.md`: **Faza 4** (UI panel „Dostawcy AI"), **Faza 3** (generalizacja rejestru DB), naprawa `TaskController` (`int $id`), **Faza 5** (memory).
-- **Pułapki:**
-  - Przed oceną stanu gałęzi zawsze `git fetch --prune` — lokalne `origin/*` bywają nieaktualne.
-  - Przepływ gałęzi: gałąź zadaniowa lokalnie → testy → commit → lokalny merge do `develop` → push wyłącznie `develop` → PR `develop` → `master`.
-  - W nieśledzonych plikach roboczych na dysku są `agents.code-workspace`, `docs/INSTRUCTIONS.md`, `docs/INSTRUKCJA.md`, `docs/Makefile`, `favicon.svg` — nie dodawać ich do commita.
-  - `ControllerInvoker` (PHP-DI) nie rzutuje stringa `{id}` na `int` — używać `(int)$request->getAttribute('id')` (latent bug w `TaskController`).
-  - Rootless Docker: `./dev-start.sh` bez sudo, port `APP_PORT` (default 8181); testy UI przez `composer test-ui` (`bin/test-ui.sh`).
+  - Pełny pion **Etapu 1 (`#69-547`)**: `ToolRisk`/`ToolRegistry`/`ToolSchemaValidator` + refaktor `WebTools` (bez zmiany ASK) + `TodoistFindTasksTool` + neutralny `AgentToolClientInterface::generateWithToolCalls()` u wszystkich 7 klientów AI + `AgentRunner` (limit 6 iteracji, dzienny budżet 150 000 tokenów w SQLite) + chip narzędzia w UI (`public/ui/chat/chat-tools.js`).
+  - Naprawiono `bin/restoreDevPass.sh` (usunięto `sudo`, dodano wykrywanie rootless Docker `0:0` / rootful `1000:1000` z `-u`) oraz `bin/restore-dev-user.php` (usunięto przypadkowe ` ./` przed `<?php` w linii 1).
+  - Pełna walidacja zielona: `composer lint` 0/218, `PHPUnit` 351/351 (1582 asercje), `composer validate --strict` OK, testy UI (`Node 24`) 127/127.
+- **Otwarte — od czego zacząć po przerwie:**
+  1. **Naprawić uprawnienia do `var/logs/` (znaleziona przyczyna zablokowanego `#send-button` na `http://localhost:8585/chat`!):** `GET /api/chats` zwraca `HTTP 200` z PHP Warningiem przed JSON-em: `Warning: file_put_contents(/var/www/var/logs/2026/12/2026-12-06.log): Failed to open stream: Permission denied` — co psuje parsowanie JSON i zostawia `state.authenticated = null` w UI. Naprawić właściciela/uprawnienia `var/logs/` pod rootless Docker (`APP_UID=0:0`) i sprawdzić `display_errors=Off` w PHP-FPM.
+  2. Dokończyć test na żywo Etapu 1 w `/chat` (z `TODOIST_API_KEY` w `.env`: *„Jakie mam zadania na dziś w Todoist?”* → odpowiedź z zadaniami + chip `Użyto narzędzia: todoist_find_tasks`) i dopiero wtedy oznaczyć `#69-547` jako `done` w MCP `devbrain` (obecnie `[CLAIMED]`).
+  3. Po odbiorze Etapu 1 — wystartować **Etap 2 (`#69-548`, `feat/agent-slice-2-todoist-write-audit`)**.
+- **Stałe pozwolenia i pułapki:**
+  - Mariusz potwierdził stałe pozwolenie na: pełne testy przed commitem, samodzielny lokalny `commit` po zielonych testach, uruchamianie `./dev-start.sh` oraz `docker compose logs`.
+  - Rootless Docker: `APP_UID=0 APP_GID=0` przy `docker compose run`; testy UI w `node:24-alpine` wymagają `bash`.

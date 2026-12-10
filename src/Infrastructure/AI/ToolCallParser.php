@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\AI;
+
+use App\Dto\Agent\ToolCall;
+use App\Dto\Agent\ToolResult;
+use App\Exception\AiConnectionException;
+use App\Exception\ValidationException;
+use App\Infrastructure\Tools\ToolRegistry;
+
+/** Shared neutral-to-provider formatting and safe parsing for agent tool calls. */
+final class ToolCallParser
+{
+    /** @param array<string, mixed> $metadata */
+    public static function parse(ToolRegistry $tools, mixed $callId, mixed $name, mixed $rawArguments, array $metadata = []): ToolCall
+    {
+        if (!is_string($name) || trim($name) === '' || !$tools->has($name)) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $normalizedId = is_string($callId) && trim($callId) !== ''
+            ? trim($callId)
+            : 'call_'.bin2hex(random_bytes(8));
+
+        try {
+            $arguments = $tools->validateArguments($name, $rawArguments);
+        } catch (ValidationException) {
+            throw new AiConnectionException('invalid_response');
+        }
+
+        return new ToolCall($normalizedId, $name, $arguments, $metadata);
+    }
+
+    /**
+     * Translates neutral history entries (including assistant_tool_call and tool_result)
+     * into OpenAI Chat Completions message objects.
+     *
+     * @param list<array<string, mixed>> $messages
+     * @return list<array<string, mixed>>
+     */
+    public static function toOpenAiChatMessages(array $messages): array
+    {
+        $converted = [];
+        foreach ($messages as $message) {
+            $role = $message['role'] ?? null;
+            if ($role === 'assistant_tool_call' && ($message['call'] ?? null) instanceof ToolCall) {
+                $call = $message['call'];
+                $argsJson = (string) json_encode(
+                    $call->arguments === [] ? (object) [] : $call->arguments,
+                    JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                );
+                $converted[] = [
+                    'role' => 'assistant',
+                    'content' => null,
+                    'tool_calls' => [[
+                        'id' => $call->callId,
+                        'type' => 'function',
+                        'function' => [
+                            'name' => $call->name,
+                            'arguments' => $argsJson,
+                        ],
+                    ]],
+                ];
+                continue;
+            }
+            if ($role === 'tool_result' && ($message['result'] ?? null) instanceof ToolResult) {
+                $result = $message['result'];
+                $converted[] = [
+                    'role' => 'tool',
+                    'tool_call_id' => $result->callId,
+                    'content' => $result->outputJson(),
+                ];
+                continue;
+            }
+            $converted[] = $message;
+        }
+
+        return $converted;
+    }
+}

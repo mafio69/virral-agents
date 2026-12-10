@@ -70,16 +70,18 @@ export class ChatApi {
         }
     }
 
-    async listChats() {
-        const chats = await this.request('GET', '/chats');
+    async listChats(mode = '') {
+        const suffix = mode === 'chat' || mode === 'agent' ? '?mode=' + encodeURIComponent(mode) : '';
+        const chats = await this.request('GET', '/chats' + suffix);
         if (!Array.isArray(chats)) {
             throw new ChatApiError('Nieprawidłowa lista rozmów.');
         }
         return chats;
     }
 
-    async listConnections() {
-        const connections = await this.request('GET', '/ai-connections');
+    async listConnections(mode = '') {
+        const suffix = mode === 'agent' ? '?mode=agent' : '';
+        const connections = await this.request('GET', '/ai-connections' + suffix);
         if (!Array.isArray(connections)) {
             throw new ChatApiError('Nieprawidłowa lista połączeń.');
         }
@@ -102,10 +104,11 @@ export class ChatApi {
         return chat;
     }
 
-    async createChat({ title, model }) {
+    async createChat({ title, model, mode } = {}) {
         const chat = await this.request('POST', '/chats', {
             title,
             ...(model ? { model } : {}),
+            ...(mode === 'agent' ? { mode: 'agent' } : {}),
         });
         if (!chat || !Number.isInteger(chat.id)) {
             throw new ChatApiError('Nie udało się utworzyć rozmowy.');
@@ -162,5 +165,70 @@ export class ChatApi {
             throw new ChatApiError('Nieprawidłowy stan źródeł.');
         }
         return data;
+    }
+
+    async decideAgentApproval(approvalId, decision) {
+        const id = this.chatId(approvalId);
+        const data = await this.request('POST', '/agent/approvals/' + id + '/decision', { decision });
+        if (!data || !data.message || typeof data.message.content !== 'string') {
+            throw new ChatApiError('Nieprawidłowa odpowiedź decyzji agenta.', 0, 'invalid_app_response');
+        }
+        return data;
+    }
+
+    async getAgentAudit(limit = 50) {
+        const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 50;
+        const data = await this.request('GET', '/agent/audit?limit=' + safeLimit);
+        if (!data || !Array.isArray(data.entries)) {
+            throw new ChatApiError('Nieprawidłowy dziennik akcji agenta.', 0, 'invalid_app_response');
+        }
+        return data.entries;
+    }
+
+    async getAgentResources() {
+        const data = await this.request('GET', '/agent/resources');
+        if (!data || typeof data.tokens_today !== 'number' || !Array.isArray(data.tools)) {
+            throw new ChatApiError('Nieprawidłowe dane zasobów agenta.', 0, 'invalid_app_response');
+        }
+        return data;
+    }
+
+    async addExtraAgentTokens() {
+        const data = await this.request('POST', '/agent/budget/add', {});
+        if (!data || typeof data.daily_token_budget !== 'number' || !Array.isArray(data.tools)) {
+            throw new ChatApiError('Nieprawidłowa odpowiedź zwiększenia limitu tokenów.', 0, 'invalid_app_response');
+        }
+        return data;
+    }
+
+    async getAgentMemory() {
+        const data = await this.request('GET', '/agent/memory');
+        if (!data || !Array.isArray(data.items)) {
+            throw new ChatApiError('Nieprawidłowa lista pamięci agenta.', 0, 'invalid_app_response');
+        }
+        return data.items;
+    }
+
+    async createAgentMemory({ category, title, content }) {
+        const data = await this.request('POST', '/agent/memory', { category, title, content });
+        if (!data || !data.item || !Number.isInteger(data.item.id)) {
+            throw new ChatApiError('Nieprawidłowa odpowiedź zapisu pamięci.', 0, 'invalid_app_response');
+        }
+        return data.item;
+    }
+
+    async updateAgentMemory(id, { category, title, content }) {
+        const memoryId = this.chatId(id);
+        const data = await this.request('PUT', '/agent/memory/' + memoryId, { category, title, content });
+        if (!data || !data.item || !Number.isInteger(data.item.id)) {
+            throw new ChatApiError('Nieprawidłowa odpowiedź aktualizacji pamięci.', 0, 'invalid_app_response');
+        }
+        return data.item;
+    }
+
+    async deleteAgentMemory(id) {
+        const memoryId = this.chatId(id);
+        await this.request('DELETE', '/agent/memory/' + memoryId);
+        return true;
     }
 }

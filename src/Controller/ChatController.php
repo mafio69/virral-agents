@@ -26,7 +26,9 @@ final readonly class ChatController
     public function list(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $userId = (int)$request->getAttribute('userId');
-        $chats = $this->chatService->getUserChats($userId);
+        $modeParam = $request->getQueryParams()['mode'] ?? null;
+        $mode = is_string($modeParam) && in_array($modeParam, ['chat', 'agent'], true) ? $modeParam : null;
+        $chats = $this->chatService->getUserChats($userId, $mode);
 
         return JsonResponder::respond($response, $chats);
     }
@@ -77,9 +79,95 @@ final readonly class ChatController
         return JsonResponder::respond($response, $result, 201);
     }
 
+    public function decideAgentApproval(ServerRequestInterface $request, ResponseInterface $response, int $id): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $data = (array)$request->getParsedBody();
+        $decision = is_string($data['decision'] ?? null) ? $data['decision'] : '';
+        $result = $this->chatService->decideAgentApproval($id, $userId, $decision);
+
+        return JsonResponder::respond($response, $result);
+    }
+
+    public function agentAudit(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $query = $request->getQueryParams();
+        $limit = isset($query['limit']) && is_numeric($query['limit']) ? (int)$query['limit'] : 50;
+        $entries = $this->chatService->getAgentAuditLog($userId, $limit);
+
+        return JsonResponder::respond($response, ['entries' => $entries]);
+    }
+
+    public function agentResources(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $resources = $this->chatService->getAgentResources($userId);
+
+        return JsonResponder::respond($response, $resources);
+    }
+
+    public function agentAddTokens(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $resources = $this->chatService->addExtraAgentTokens($userId);
+
+        return JsonResponder::respond($response, $resources);
+    }
+
+    public function agentMemoryList(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $items = $this->chatService->listAgentMemory($userId);
+
+        return JsonResponder::respond($response, ['items' => $items]);
+    }
+
+    public function agentMemoryCreate(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $data = (array)$request->getParsedBody();
+        $category = is_string($data['category'] ?? null) ? $data['category'] : 'fact';
+        $title = is_string($data['title'] ?? null) ? $data['title'] : '';
+        $content = is_string($data['content'] ?? null) ? $data['content'] : '';
+        $item = $this->chatService->createAgentMemory($userId, $category, $title, $content);
+
+        return JsonResponder::respond($response, ['item' => $item], 201);
+    }
+
+    public function agentMemoryUpdate(ServerRequestInterface $request, ResponseInterface $response, int $id): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $data = (array)$request->getParsedBody();
+        $category = is_string($data['category'] ?? null) ? $data['category'] : 'fact';
+        $title = is_string($data['title'] ?? null) ? $data['title'] : '';
+        $content = is_string($data['content'] ?? null) ? $data['content'] : '';
+        $item = $this->chatService->updateAgentMemory($id, $userId, $category, $title, $content);
+
+        return JsonResponder::respond($response, ['item' => $item]);
+    }
+
+    public function agentMemoryDelete(ServerRequestInterface $request, ResponseInterface $response, int $id): ResponseInterface
+    {
+        $userId = (int)$request->getAttribute('userId');
+        $this->chatService->deleteAgentMemory($id, $userId);
+
+        return JsonResponder::respond($response, ['deleted' => true]);
+    }
+
     public function listConnections(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        return JsonResponder::respond($response, $this->modelCatalog->getConnections());
+        $connections = $this->modelCatalog->getConnections();
+        $mode = $request->getQueryParams()['mode'] ?? null;
+        if ($mode === 'agent') {
+            $allowed = $this->chatService->getAgentAllowedProviders();
+            $connections = array_values(array_filter(
+                $connections,
+                static fn (array $item): bool => in_array(strtolower((string) ($item['id'] ?? '')), $allowed, true),
+            ));
+        }
+
+        return JsonResponder::respond($response, $connections);
     }
 
     public function searchStatus(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

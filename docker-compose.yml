@@ -38,6 +38,19 @@ services:
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
       MAIL_DSN: ${MAIL_DSN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TODOIST_API_KEY: ${TODOIST_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      HA_URL: ${HA_URL:-}
+      HA_TOKEN: ${HA_TOKEN:-}
+      HA_READ_ENTITIES: ${HA_READ_ENTITIES:-}
+      HA_WRITE_SERVICES: ${HA_WRITE_SERVICES:-}
+      HA_WRITE_ENTITIES: ${HA_WRITE_ENTITIES:-}
+      CALENDAR_ICS_URLS: ${CALENDAR_ICS_URLS:-}
+      GMAIL_IMAP_HOST: ${GMAIL_IMAP_HOST:-imap.gmail.com}
+      GMAIL_IMAP_PORT: ${GMAIL_IMAP_PORT:-993}
+      GMAIL_IMAP_USER: ${GMAIL_IMAP_USER:-}
+      GMAIL_IMAP_PASSWORD: ${GMAIL_IMAP_PASSWORD:-}
     networks:
       - default
       - ai
@@ -49,7 +62,7 @@ services:
     # dev-start.sh selects root under rootless Docker, where it is the host user.
     command: ["sh", "-c", "sed -i 's/^user .*/user ${NGINX_WORKER_USER:-nginx};/' /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'"]
     ports:
-      - "${APP_PORT:-8181}:80"
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-8181}:80"
     volumes:
       - ./:/var/www
       - ./docker/nginx:/etc/nginx/conf.d

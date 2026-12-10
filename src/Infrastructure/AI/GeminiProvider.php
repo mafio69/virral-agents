@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AI;
 
+use App\Dto\Agent\AgentModelReply;
+use App\Dto\Agent\ToolCall;
+use App\Dto\Agent\ToolResult;
 use App\Exception\AiConnectionException;
+use App\Infrastructure\Tools\ToolRegistry;
 
-final class GeminiProvider implements ChatProviderInterface, MultimodalClientInterface, WebToolClientInterface
+final class GeminiProvider implements ChatProviderInterface, MultimodalClientInterface, WebToolClientInterface, AgentToolClientInterface
 {
     private ?array $models = null;
 
@@ -93,6 +97,168 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
     public function generateWebReply(array $messages, string $model): \App\Dto\AI\AiReply
     {
         return $this->reply($messages, $model, !self::generatesImages($model));
+    }
+
+    public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+    {
+        if (!preg_match('/^gemini-[a-zA-Z0-9._-]{1,150}$/D', $model)) {
+            throw new AiConnectionException('model_unavailable');
+        }
+        $imageOutput = self::generatesImages($model);
+        $hasTools = !$tools->isEmpty() && !$imageOutput;
+        $contents = [];
+        $system = [];
+        $providerCallIds = [];
+        foreach ($messages as $message) {
+            $role = $message['role'] ?? null;
+            if ($role === 'assistant_tool_call' && ($message['call'] ?? null) instanceof ToolCall) {
+                $call = $message['call'];
+                $fnCall = [
+                    'name' => $call->name,
+                    'args' => $call->arguments === [] ? (object) [] : $call->arguments,
+                ];
+                if (is_string($call->metadata['provider_call_id'] ?? null) && $call->metadata['provider_call_id'] !== '') {
+                    $fnCall['id'] = $call->metadata['provider_call_id'];
+                    $providerCallIds[$call->callId] = $call->metadata['provider_call_id'];
+                }
+                $part = ['functionCall' => $fnCall];
+                if (is_string($call->metadata['thought_signature'] ?? null) && $call->metadata['thought_signature'] !== '') {
+                    $part['thoughtSignature'] = $call->metadata['thought_signature'];
+                }
+                $contents[] = [
+                    'role' => 'model',
+                    'parts' => [$part],
+                ];
+                continue;
+            }
+            if ($role === 'tool_result' && ($message['result'] ?? null) instanceof ToolResult) {
+                $result = $message['result'];
+                $fnResponse = [
+                    'name' => $result->name,
+                    'response' => [
+                        'status' => $result->status,
+                        'data' => $result->output,
+                    ],
+                ];
+                if (isset($providerCallIds[$result->callId])) {
+                    $fnResponse['id'] = $providerCallIds[$result->callId];
+                }
+                $contents[] = [
+                    'role' => 'user',
+                    'parts' => [['functionResponse' => $fnResponse]],
+                ];
+                continue;
+            }
+            $parts = is_string($message['content']) ? [['text' => $message['content']]]
+                : array_map(static function (array $part): array {
+                    if ($part['type'] === 'text') {
+                        return ['text' => $part['text']];
+                    }
+                    if ($part['type'] !== 'image_url') {
+                        throw new AiConnectionException('invalid_response');
+                    }
+                    $image = InlineImage::parse($part['image_url']['url']);
+                    return ['inlineData' => ['mimeType' => $image['mime_type'], 'data' => $image['data']]];
+                }, $message['content']);
+            if (in_array($role, ['system', 'developer'], true)) {
+                foreach ($parts as $part) {
+                    if (!isset($part['text'])) {
+                        throw new AiConnectionException('invalid_response');
+                    }
+                    $system[] = $part;
+                }
+            } elseif (in_array($role, ['user', 'assistant'], true)) {
+                $geminiRole = $role === 'assistant' ? 'model' : 'user';
+                $lastIndex = count($contents) - 1;
+                if ($geminiRole === 'user' && $lastIndex >= 0 && ($contents[$lastIndex]['role'] ?? null) === 'user') {
+                    foreach ($parts as $p) {
+                        $contents[$lastIndex]['parts'][] = $p;
+                    }
+                } else {
+                    $contents[] = ['role' => $geminiRole, 'parts' => $parts];
+                }
+            } else {
+                throw new AiConnectionException('invalid_response');
+            }
+        }
+        $declarations = array_map(static function (array $tool): array {
+            unset($tool['parameters']['additionalProperties']);
+            return $tool;
+        }, $tools->definitions());
+        $body = $this->transport->request('POST', 'models/'.$model.':generateContent', [
+            'contents' => $contents,
+            'generationConfig' => [
+                'maxOutputTokens' => 8192,
+                ...($imageOutput ? ['responseModalities' => ['TEXT', 'IMAGE']] : []),
+            ],
+            ...($system !== [] ? ['systemInstruction' => ['parts' => $system]] : []),
+            ...($hasTools ? ['tools' => [['functionDeclarations' => $declarations]]] : []),
+        ], maxResponseBytes: $imageOutput ? 12582912 : 4194304);
+        if (isset($body['error']) || isset($body['promptFeedback']['blockReason'])) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $candidate = $body['candidates'][0] ?? [];
+        $finishReason = $candidate['finishReason'] ?? null;
+        if ($finishReason !== null && $finishReason !== 'STOP' && !(!$imageOutput && $finishReason === 'MAX_TOKENS')) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $usage = isset($body['usageMetadata']) && is_array($body['usageMetadata']) ? [
+            'prompt_tokens' => $body['usageMetadata']['promptTokenCount'] ?? 0,
+            'completion_tokens' => ($body['usageMetadata']['candidatesTokenCount'] ?? 0) + ($body['usageMetadata']['thoughtsTokenCount'] ?? 0),
+        ] : null;
+        $parts = $candidate['content']['parts'] ?? [];
+        if (!is_array($parts) || !array_is_list($parts)) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $text = [];
+        $images = [];
+        foreach ($parts as $part) {
+            if (!is_array($part)) {
+                throw new AiConnectionException('invalid_response');
+            }
+            if (($part['thought'] ?? false) === true) {
+                continue;
+            }
+            if ($hasTools && isset($part['functionCall'])) {
+                if ($finishReason === 'MAX_TOKENS') {
+                    throw new AiConnectionException('invalid_response');
+                }
+                $call = $part['functionCall'];
+                $metadata = [];
+                if (is_string($part['thoughtSignature'] ?? null) && $part['thoughtSignature'] !== '') {
+                    $metadata['thought_signature'] = $part['thoughtSignature'];
+                }
+                $providerCallId = is_string($call['id'] ?? null) && $call['id'] !== '' ? $call['id'] : null;
+                if ($providerCallId !== null) {
+                    $metadata['provider_call_id'] = $providerCallId;
+                }
+                return new AgentModelReply(
+                    toolCall: ToolCallParser::parse($tools, $providerCallId, $call['name'] ?? null, $call['args'] ?? null, $metadata),
+                    usage: $usage,
+                );
+            }
+            if (is_string($part['text'] ?? null)) {
+                $text[] = $part['text'];
+            }
+            if (isset($part['inlineData'])) {
+                $data = $part['inlineData'];
+                if (!$imageOutput || !is_array($data) || !is_string($data['mimeType'] ?? null) || !is_string($data['data'] ?? null)) {
+                    throw new AiConnectionException('invalid_response');
+                }
+                $images[] = 'data:'.$data['mimeType'].';base64,'.$data['data'];
+            }
+        }
+        $result = implode("\n", $text);
+        try {
+            $images = (new \App\Service\ChatImageValidator(8388608))->validate($images);
+        } catch (\App\Exception\ValidationException) {
+            throw new AiConnectionException('invalid_response');
+        }
+        if (trim($result) === '' && $images === []) {
+            throw new AiConnectionException('invalid_response');
+        }
+
+        return new AgentModelReply(text: $result, images: $images, usage: $usage);
     }
 
     private function reply(array $messages, ?string $model, bool $web): \App\Dto\AI\AiReply

@@ -189,14 +189,191 @@ return function (ContainerBuilder $containerBuilder) {
                 historyCompactor: new \App\Service\HistoryCompactor((int) ($c->get('settings')['chat']['context_recent_turns'] ?? \App\Service\HistoryCompactor::DEFAULT_RECENT_TURNS)),
                 langfuse: $c->get(\App\Observability\LangfuseTrace::class),
                 chatUsageRepository: $c->get(\App\Repository\ChatUsageRepository::class),
+                agentRunner: $c->get(\App\Service\AgentRunner::class),
+                agentApprovalRepository: $c->get(\App\Repository\AgentApprovalRepository::class),
+                agentAuditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
+                agentAllowedProviders: is_array($c->get('settings')['agent']['allowed_providers'] ?? null)
+                    ? array_values($c->get('settings')['agent']['allowed_providers'])
+                    : ['anthropic', 'google'],
+                agentMemoryRepository: $c->get(\App\Repository\AgentMemoryRepository::class),
+                agentBudgetRepository: $c->get(\App\Repository\AgentBudgetRepository::class),
             );
         },
         \App\Infrastructure\Search\SearchClientInterface::class => function (ContainerInterface $c) {
             $search = $c->get('settings')['search'];
             return new \App\Infrastructure\Search\McpSearchClient($search['mcp_url'], token: $search['mcp_token'] ?? '');
         },
+        \App\Infrastructure\Tools\TodoistFindTasksTool::class => function (ContainerInterface $c) {
+            $key = $c->get('settings')['todoist']['key'] ?? '';
+            return new \App\Infrastructure\Tools\TodoistFindTasksTool($key);
+        },
+        \App\Infrastructure\Tools\TodoistAddTaskTool::class => function (ContainerInterface $c) {
+            $key = $c->get('settings')['todoist']['key'] ?? '';
+            return new \App\Infrastructure\Tools\TodoistAddTaskTool($key);
+        },
+        \App\Infrastructure\Tools\HomeAssistantPolicy::class => function (ContainerInterface $c) {
+            $ha = $c->get('settings')['ha'] ?? [];
+            return new \App\Infrastructure\Tools\HomeAssistantPolicy(
+                readEntities: is_array($ha['read_entities'] ?? null) ? array_values($ha['read_entities']) : [],
+                writeServices: is_array($ha['write_services'] ?? null) ? array_values($ha['write_services']) : [],
+                writeEntities: is_array($ha['write_entities'] ?? null) ? array_values($ha['write_entities']) : [],
+            );
+        },
+        \App\Infrastructure\Tools\HomeAssistantGetStateTool::class => function (ContainerInterface $c) {
+            $ha = $c->get('settings')['ha'] ?? [];
+            return new \App\Infrastructure\Tools\HomeAssistantGetStateTool(
+                baseUrl: (string) ($ha['url'] ?? ''),
+                token: (string) ($ha['token'] ?? ''),
+                policy: $c->get(\App\Infrastructure\Tools\HomeAssistantPolicy::class),
+            );
+        },
+        \App\Infrastructure\Tools\HomeAssistantCallServiceTool::class => function (ContainerInterface $c) {
+            $ha = $c->get('settings')['ha'] ?? [];
+            return new \App\Infrastructure\Tools\HomeAssistantCallServiceTool(
+                baseUrl: (string) ($ha['url'] ?? ''),
+                token: (string) ($ha['token'] ?? ''),
+                policy: $c->get(\App\Infrastructure\Tools\HomeAssistantPolicy::class),
+            );
+        },
+        \App\Infrastructure\Tools\CalendarListEventsTool::class => function (ContainerInterface $c) {
+            $calendar = $c->get('settings')['calendar'] ?? [];
+            $tz = (string) ($c->get('settings')['logger']['timezone'] ?? 'Europe/Warsaw');
+            return new \App\Infrastructure\Tools\CalendarListEventsTool(
+                icsUrls: (string) ($calendar['ics_urls'] ?? ''),
+                timezone: $tz,
+            );
+        },
+        \App\Infrastructure\Mail\MailReaderInterface::class => function (ContainerInterface $c) {
+            $gmail = $c->get('settings')['gmail'] ?? [];
+            return new \App\Infrastructure\Mail\ImapReadOnlyClient(
+                host: (string) ($gmail['host'] ?? 'imap.gmail.com'),
+                port: (int) ($gmail['port'] ?? 993),
+                user: (string) ($gmail['user'] ?? ''),
+                password: (string) ($gmail['password'] ?? ''),
+            );
+        },
+        \App\Service\MailPriorityClassifier::class => function (ContainerInterface $c) {
+            $triage = $c->get('settings')['mail_triage'] ?? [];
+            return new \App\Service\MailPriorityClassifier(
+                urgentDomains: is_array($triage['urgent_domains'] ?? null) ? array_values($triage['urgent_domains']) : ['gov.pl', 'zus.pl', 'epuap.gov.pl'],
+                urgentLabels: is_array($triage['urgent_labels'] ?? null) ? array_values($triage['urgent_labels']) : ['Urząd', 'ZUS', 'US', 'Pilne'],
+                peopleLabels: is_array($triage['people_labels'] ?? null) ? array_values($triage['people_labels']) : ['Ludzie', 'Kontakty', 'Ważne'],
+                paymentLabels: is_array($triage['payment_labels'] ?? null) ? array_values($triage['payment_labels']) : ['Płatności', 'Faktury', 'Subskrypcje'],
+                knownContacts: is_array($triage['known_contacts'] ?? null) ? array_values($triage['known_contacts']) : [],
+            );
+        },
+        \App\Infrastructure\Tools\MailListRecentTool::class => fn (ContainerInterface $c) => new \App\Infrastructure\Tools\MailListRecentTool(
+            $c->get(\App\Infrastructure\Mail\MailReaderInterface::class),
+            $c->get(\App\Service\MailPriorityClassifier::class),
+        ),
+        \App\Infrastructure\Tools\MailReadTool::class => fn (ContainerInterface $c) => new \App\Infrastructure\Tools\MailReadTool(
+            $c->get(\App\Infrastructure\Mail\MailReaderInterface::class),
+        ),
+        \App\Infrastructure\Tools\ToolRegistry::class => function (ContainerInterface $c) {
+            $tools = [
+                new \App\Infrastructure\Tools\WebSearchTool(),
+                new \App\Infrastructure\Tools\WebFetchTool(),
+            ];
+            $todoistFind = $c->get(\App\Infrastructure\Tools\TodoistFindTasksTool::class);
+            if ($todoistFind->isConfigured()) {
+                $tools[] = $todoistFind;
+            }
+            $todoistAdd = $c->get(\App\Infrastructure\Tools\TodoistAddTaskTool::class);
+            if ($todoistAdd->isConfigured()) {
+                $tools[] = $todoistAdd;
+            }
+            $haGet = $c->get(\App\Infrastructure\Tools\HomeAssistantGetStateTool::class);
+            if ($haGet->isConfigured()) {
+                $tools[] = $haGet;
+            }
+            $haCall = $c->get(\App\Infrastructure\Tools\HomeAssistantCallServiceTool::class);
+            if ($haCall->isConfigured()) {
+                $tools[] = $haCall;
+            }
+            $calendarTool = $c->get(\App\Infrastructure\Tools\CalendarListEventsTool::class);
+            if ($calendarTool->isConfigured()) {
+                $tools[] = $calendarTool;
+            }
+            $mailList = $c->get(\App\Infrastructure\Tools\MailListRecentTool::class);
+            if ($mailList->isConfigured()) {
+                $tools[] = $mailList;
+            }
+            $mailRead = $c->get(\App\Infrastructure\Tools\MailReadTool::class);
+            if ($mailRead->isConfigured()) {
+                $tools[] = $mailRead;
+            }
+            $tools[] = $c->get(\App\Infrastructure\Tools\AgentMemorySaveTool::class);
+            return new \App\Infrastructure\Tools\ToolRegistry($tools);
+        },
+        \App\Repository\AgentMemoryRepository::class => function (ContainerInterface $c) {
+            return new \App\Repository\AgentMemoryRepository(
+                $c->get(PDO::class),
+                $c->get(\App\Infrastructure\DataProtection\DataCipherInterface::class),
+            );
+        },
+        \App\Repository\AgentBudgetRepository::class => fn (ContainerInterface $c) => new \App\Repository\AgentBudgetRepository($c->get(PDO::class)),
+        \App\Infrastructure\Tools\AgentMemorySaveTool::class => fn (ContainerInterface $c) => new \App\Infrastructure\Tools\AgentMemorySaveTool(
+            $c->get(\App\Repository\AgentMemoryRepository::class),
+        ),
+        \App\Repository\AgentApprovalRepository::class => function (ContainerInterface $c) {
+            return new \App\Repository\AgentApprovalRepository(
+                $c->get(PDO::class),
+                $c->get(\App\Infrastructure\DataProtection\DataCipherInterface::class),
+            );
+        },
+        \App\Repository\AgentAuditRepository::class => function (ContainerInterface $c) {
+            return new \App\Repository\AgentAuditRepository(
+                $c->get(PDO::class),
+                $c->get(\App\Infrastructure\DataProtection\DataCipherInterface::class),
+            );
+        },
+        \App\Service\ApprovalPolicy::class => function (ContainerInterface $c) {
+            $agent = $c->get('settings')['agent'] ?? [];
+            return new \App\Service\ApprovalPolicy(
+                dailyWriteLimit: (int) ($agent['daily_write_limit'] ?? \App\Service\ApprovalPolicy::DEFAULT_DAILY_WRITE_LIMIT),
+                auditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
+            );
+        },
+        \App\Service\AgentRunner::class => function (ContainerInterface $c) {
+            $agent = $c->get('settings')['agent'] ?? [];
+            return new \App\Service\AgentRunner(
+                registry: $c->get(\App\Infrastructure\Tools\ToolRegistry::class),
+                maxIterations: (int) ($agent['max_iterations'] ?? \App\Service\AgentRunner::DEFAULT_MAX_ITERATIONS),
+                dailyTokenBudget: (int) ($agent['daily_token_budget'] ?? \App\Service\AgentRunner::DEFAULT_DAILY_TOKEN_BUDGET),
+                usageRepository: $c->get(\App\Repository\ChatUsageRepository::class),
+                logger: $c->get(LoggerInterface::class),
+                approvalPolicy: $c->get(\App\Service\ApprovalPolicy::class),
+                approvalRepository: $c->get(\App\Repository\AgentApprovalRepository::class),
+                auditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
+                memoryRepository: $c->get(\App\Repository\AgentMemoryRepository::class),
+                budgetRepository: $c->get(\App\Repository\AgentBudgetRepository::class),
+            );
+        },
+        \App\Infrastructure\Approval\TelegramApprovalGateway::class => function (ContainerInterface $c) {
+            $telegram = $c->get('settings')['telegram'] ?? [];
+            return new \App\Infrastructure\Approval\TelegramApprovalGateway(
+                botToken: (string) ($telegram['bot_token'] ?? ''),
+                ownerChatId: (string) ($telegram['chat_id'] ?? ''),
+                logger: $c->get(LoggerInterface::class),
+            );
+        },
+        \App\Infrastructure\Approval\ApprovalGatewayInterface::class => \DI\get(\App\Infrastructure\Approval\TelegramApprovalGateway::class),
+        \App\Service\AgentCliRunner::class => function (ContainerInterface $c) {
+            $agent = $c->get('settings')['agent'] ?? [];
+            return new \App\Service\AgentCliRunner(
+                agentRunner: $c->get(\App\Service\AgentRunner::class),
+                approvalGateway: $c->get(\App\Infrastructure\Approval\ApprovalGatewayInterface::class),
+                lockFilePath: (string) ($agent['cli_lock_file'] ?? (dirname(__DIR__).'/var/cache/agent-run.lock')),
+                approvalTimeoutSeconds: (int) ($agent['approval_timeout_seconds'] ?? \App\Infrastructure\Approval\TelegramApprovalGateway::DEFAULT_TIMEOUT_SECONDS),
+                logger: $c->get(LoggerInterface::class),
+            );
+        },
         \App\Service\ChatReplyGeneratorInterface::class => function (ContainerInterface $c) {
-            return new \App\Service\ChatReplyGenerator($c->get(\App\Infrastructure\Search\SearchClientInterface::class), $c->get(LoggerInterface::class));
+            return new \App\Service\ChatReplyGenerator(
+                $c->get(\App\Infrastructure\Search\SearchClientInterface::class),
+                $c->get(LoggerInterface::class),
+                $c->get(\App\Service\AgentRunner::class),
+            );
         },
         \App\Service\SearchDiagnosticsInterface::class => function (ContainerInterface $c) {
             return new \App\Service\SearchDiagnostics($c->get(\App\Infrastructure\Search\SearchClientInterface::class), $c->get('settings')['search']['mcp_url']);

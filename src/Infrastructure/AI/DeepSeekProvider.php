@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\AI;
 
+use App\Dto\Agent\AgentModelReply;
 use App\Dto\AI\AiReply;
 use App\Exception\AiConnectionException;
+use App\Infrastructure\Tools\ToolRegistry;
 
 /** OpenAI-compatible Chat Completions served directly by DeepSeek (api.deepseek.com). */
-final class DeepSeekProvider implements ChatProviderInterface, MultimodalClientInterface, WebToolClientInterface
+final class DeepSeekProvider implements ChatProviderInterface, MultimodalClientInterface, WebToolClientInterface, AgentToolClientInterface
 {
     public const BASE_URI = 'https://api.deepseek.com/';
 
@@ -62,6 +64,39 @@ final class DeepSeekProvider implements ChatProviderInterface, MultimodalClientI
     public function generateWebReply(array $messages, string $model): AiReply
     {
         return $this->reply($messages, $model, $this->supportsTools($model));
+    }
+
+    public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+    {
+        $hasTools = !$tools->isEmpty() && $this->supportsTools($model);
+        $body = $this->transport->request('POST', 'chat/completions', [
+            'model' => $model,
+            'messages' => ToolCallParser::toOpenAiChatMessages($messages),
+            'max_tokens' => 8192,
+            ...($hasTools ? ['tools' => $tools->compat(), 'parallel_tool_calls' => false] : []),
+        ]);
+        if (isset($body['error'])) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $message = $body['choices'][0]['message'] ?? null;
+        if (!is_array($message)) {
+            throw new AiConnectionException('invalid_response');
+        }
+        $usage = is_array($body['usage'] ?? null) ? $body['usage'] : null;
+        $firstCall = $message['tool_calls'][0] ?? null;
+        if ($hasTools && is_array($firstCall) && is_array($firstCall['function'] ?? null)) {
+            $function = $firstCall['function'];
+            return new AgentModelReply(
+                toolCall: ToolCallParser::parse($tools, $firstCall['id'] ?? null, $function['name'] ?? null, $function['arguments'] ?? null),
+                usage: $usage,
+            );
+        }
+        $text = $message['content'] ?? null;
+        if (!is_string($text) || trim($text) === '') {
+            throw new AiConnectionException('invalid_response');
+        }
+
+        return new AgentModelReply(text: $text, usage: $usage);
     }
 
     private function supportsTools(string $model): bool

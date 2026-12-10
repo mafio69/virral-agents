@@ -13,6 +13,8 @@ final readonly class ChatResult
         public string $createdAt,
         public ?array $messages = null,
         public ?string $model = null,
+        public ?array $pendingApproval = null,
+        public string $mode = 'chat',
     ) {
     }
 }

@@ -77,4 +77,44 @@ final readonly class ChatUsageRepository
 
         return $result;
     }
+
+    /** Total prompt + completion tokens recorded on the given calendar day (YYYY-MM-DD). */
+    public function sumTokensToday(?string $date = null): int
+    {
+        $dayPrefix = ($date ?? date('Y-m-d')).'%';
+        $stmt = $this->pdo->prepare(
+            'SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM chat_usage WHERE created_at LIKE :day_prefix'
+        );
+        $stmt->execute(['day_prefix' => $dayPrefix]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Groups today's token usage by model identifier for cost estimation.
+     *
+     * @return list<array{model: string, prompt_tokens: int, completion_tokens: int}>
+     */
+    public function sumUsageByModelToday(?string $date = null): array
+    {
+        $dayPrefix = ($date ?? date('Y-m-d')).'%';
+        $stmt = $this->pdo->prepare(
+            'SELECT model, COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens, COALESCE(SUM(completion_tokens), 0) AS completion_tokens
+             FROM chat_usage
+             WHERE created_at LIKE :day_prefix
+             GROUP BY model'
+        );
+        $stmt->execute(['day_prefix' => $dayPrefix]);
+
+        $rows = [];
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $rows[] = [
+                'model' => (string) $row['model'],
+                'prompt_tokens' => (int) $row['prompt_tokens'],
+                'completion_tokens' => (int) $row['completion_tokens'],
+            ];
+        }
+
+        return $rows;
+    }
 }

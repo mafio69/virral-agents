@@ -9,9 +9,9 @@
 
 ---
 
-**Ostatnia aktualizacja:** 2026-11-22
-**Gałąź:** `develop` (scalone #25–#29 oraz `feat/smart-search-lists`; master = `15e2ac8` po PR #24, PR `develop` → `master` otwarty).
-**Ostatnia walidacja (2026-11-22):** `composer check-all` — formatter 0/200, PHPUnit 331/331 (1500 asercji), UI 124/124.
+**Ostatnia aktualizacja:** 2026-12-06
+**Gałąź:** `feat/agent-slice-1-todoist-read` (Etap 1 `#69-547` zacommitowany, aplikacja dev działa na `http://localhost:8585`; w trakcie diagnoza zablokowanego `#send-button` w teście manualnym).
+**Ostatnia walidacja (2026-12-06):** `composer lint` 0/218, `PHPUnit` 351/351 (1582 asercje), `composer validate --strict` OK, testy UI 127/127.
 
 ## Gotowe (w develop)
 
@@ -25,6 +25,7 @@
 - **Jakość i dokumentacja:** formatter na całym PHP (`src/`, `bin/`, `tests/`), klamry we wszystkich if/else w PHP i JS, testy spójności zmiennych środowiskowych (`EnvNamesConsistencyTest`), dokumentacja zsynchronizowana pod `v1.0.0`.
 - **Autodeploy (prod):** `.github/workflows/deploy.yml` + `bin/deploy-prod.sh` + `docs/DEPLOY.md` — automatyczny deploy po zielonym `Tests` na `master` przez Tailscale OAuth (`tag:ci`) + SSH (`git pull --ff-only`, warunkowy `composer install`, `docker compose up -d --force-recreate`, healthcheck HTTP 200). Wymaga jednorazowego wpisania 7 sekretów w GitHub Environment `production`.
 - **Testy:** E2E 5/5 działa przez zewnętrzny Mailpit `mail-trap.dom` (rejestracja/SMTP, logowanie z błędnym e-mailem/hasłem i poprawnymi danymi, czat, badanie źródeł, diagnostyka MCP).
+- **Agent z narzędziami — Etap 1 (`#69-547`, `feat/agent-slice-1-todoist-read`):** pełny pion `Read` w czacie: `ToolRisk`/`ToolRegistry`/`ToolSchemaValidator` + refaktor `WebTools` (bez zmiany ASK) + `TodoistFindTasksTool` (`TODOIST_API_KEY`) + neutralny kontrakt `AgentToolClientInterface::generateWithToolCalls()` we wszystkich 7 klientach AI + `AgentRunner` (limit 6 iteracji, dzienny budżet 150 000 tokenów w SQLite) + chip użytego narzędzia w UI czatu (`chat-tools.js`). Testy: PHPUnit 351/351, UI 127/127.
 
 ## Otwarte / wymagane testy manualne przed tagiem `v1.0.0` (100% pass)
 
@@ -52,10 +53,11 @@
 
 ## Następny priorytet
 
-1. **Faza 4:** UI panel „Dostawcy AI" (dodawanie/edycja/usuwanie, maskowane pole klucza) na endpointach z Fazy 2.
-2. **Faza 3:** generalizacja rejestru db — dostawcy z UX widoczni i wybieralni w czacie (nachodzi na #62-497).
-3. Naprawa `TaskController` — `int $id` w `update`/`delete` nie rzutuje argumentu trasy (`TypeError` w strict mode); wzór: `(int)$request->getAttribute('id')`.
-4. **Faza 5 (później):** memory per `dostawca:model`.
-5. Reset hasła: test manualny w przeglądarce z prawdziwą pocztą + E2E przez `mail-trap.dom`.
-6. MVP: domknięcie wyszukiwarki (testy manualne MCP `szukaj` + #62-495), potem odśnieżarka krok 1.
-7. Pozostałe testy manualne → deploy na Optiplex i tag `v1.0.0`.
+1. **Agent z narzędziami (`docs/AGENT-PLAN.md`, lista DT `#69` `virral-agents — Agent z narzędziami`):** test na żywo Etapu 1 (`#69-547`) z `TODOIST_API_KEY` w `/chat` → start **Etapu 2 (`#69-548`)** (`todoist_add_task` `Write` + karta `Allow`/`Deny` + szyfrowany *Dziennik akcji*).
+2. **Faza 4:** UI panel „Dostawcy AI" (dodawanie/edycja/usuwanie, maskowane pole klucza) na endpointach z Fazy 2.
+3. **Faza 3:** generalizacja rejestru db — dostawcy z UX widoczni i wybieralni w czacie (nachodzi na #62-497).
+4. Naprawa `TaskController` — `int $id` w `update`/`delete` nie rzutuje argumentu trasy (`TypeError` w strict mode); wzór: `(int)$request->getAttribute('id')`.
+5. **Faza 5 (później):** memory per `dostawca:model`.
+6. Reset hasła: test manualny w przeglądarce z prawdziwą pocztą + E2E przez `mail-trap.dom`.
+7. MVP: domknięcie wyszukiwarki (testy manualne MCP `szukaj` + #62-495), potem odśnieżarka krok 1.
+8. Pozostałe testy manualne → deploy na Optiplex i tag `v1.0.0`.

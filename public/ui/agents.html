@@ -225,7 +225,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 </style>
 <link rel="stylesheet" href="/ui/theme.css">
 <link rel="stylesheet" href="/ui/chat/chat-search-dog.css?v=20261016-sniffing">
-<link rel="stylesheet" href="/ui/chat/chat-research.css?v=20261122-compact-modal">
+<link rel="stylesheet" href="/ui/chat/chat-research.css?v=20261211-multi-search-1">
 </head>
 <body data-mode="agent">
 
@@ -336,9 +336,13 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
           <div class="search-row">
             <label class="sr-only" for="search-query">Szukaj stron · ASK</label>
             <input id="search-query" type="text" maxlength="1000" placeholder="Szukaj stron WWW (tylko publiczne informacje)" autocomplete="off">
+            <button type="button" id="search-add-query" class="btn btn-icon search-add-query" title="Dodaj zapytanie" aria-label="Dodaj zapytanie">
+              <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>
+            </button>
             <button id="search-send" type="button" class="btn btn-sm" disabled>Szukaj</button>
             <button type="button" id="search-more" class="btn btn-sm" aria-expanded="false" aria-controls="search-more-panel">Filtry</button>
           </div>
+          <div id="search-extra-queries" class="search-extra-queries"></div>
           <div class="search-meta">
             <label class="search-mode-toggle" title="Jednorazowe (ephemeral) — źródła zostaną automatycznie wyczyszczone po odpowiedzi AI"><input type="checkbox" id="search-ephemeral"> Jednorazowe</label>
             <label class="research-mode"><input type="checkbox" id="research-mode"> AI może prosić o WWW (ASK)</label>
@@ -461,6 +465,6 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261211-prompts-edit-1"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261211-multi-search-2"></script>
 </body>
 </html>

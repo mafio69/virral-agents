@@ -4,13 +4,13 @@ import { ChatApi } from './chat-api.js?v=20261208-my-agents-8';
 import { ChatController, handleComposerKey } from './chat-controller.js?v=20261208-my-agents-3';
 import { mountSearchDog } from './chat-search-dog.js?v=20261016-sniffing';
 import { ResearchModal } from './chat-research-modal.js?v=20261122-compact-modal';
-import { ResearchPanel, continueResearch } from './chat-research.js?v=20261122-compact-modal';
+import { ResearchPanel, continueResearch } from './chat-research.js?v=20261211-multi-search-1';
 import { SearchFilters } from './chat-search-filters.js?v=20261102-filters';
 import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
 import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-9';
-import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261211-prompts-edit-1';
+import { SavedPromptsStore, renderSavedPrompts, extractSearchQueriesFromPrompt } from './chat-prompts.js?v=20261211-multi-search-1';
 import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
@@ -452,6 +452,8 @@ byId('chat-form').addEventListener('submit', event => {
 });
 researchPanel = new ResearchPanel(controller.api, {
     query: byId('search-query'), search: byId('search-send'), body: byId('research-body'), summary: byId('research-summary'),
+    addQueryButton: byId('search-add-query'),
+    extraQueriesContainer: byId('search-extra-queries'),
     modeControl: byId('search-ephemeral'),
     filters: new SearchFilters({
         excludeInput: byId('filter-exclude'), excludeChips: byId('chips-exclude'),
@@ -729,6 +731,20 @@ function syncSavedPromptsUi() {
                 controller.setDraft(item.text);
                 autosize();
                 promptsDialog?.close();
+                const searchQueries = extractSearchQueriesFromPrompt(item.text);
+                if (searchQueries.length > 0 && researchPanel) {
+                    researchPanel.setQueries(searchQueries);
+                    const panelEl = byId('search-panel');
+                    const toggleEl = byId('search-toggle');
+                    if (panelEl && toggleEl) {
+                        panelEl.hidden = false;
+                        toggleEl.setAttribute('aria-expanded', 'true');
+                    }
+                    controller.update({
+                        notice: `Wczytano ${searchQueries.length} zapytania WWW z promptu — kliknij „Szukaj”, aby uruchomić wyszukiwanie.`,
+                        error: '',
+                    });
+                }
                 input.focus();
             },
             onSend: async (item) => {

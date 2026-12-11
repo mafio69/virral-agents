@@ -16,6 +16,8 @@ import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
 let cachedAgentResources = null;
 let agentResourcesLoaded = false;
+let lastPermsMeasuredWidth = 0;
+let permsResizeRaf = 0;
 
 let preparingImage = false;
 let researchPanel;
@@ -977,10 +979,11 @@ function syncAgentPermsOverflow(permsContainer) {
     if (containerWidth <= 0) {
         return;
     }
+    lastPermsMeasuredWidth = containerWidth;
 
-    const firstTop = chips[0].offsetTop;
-    const wrapsToNextLine = chips.some(chip => chip.offsetTop > firstTop);
-    if (!wrapsToNextLine) {
+    const firstTopWithoutToggle = chips[0].getBoundingClientRect().top;
+    const wrapsWithoutToggle = chips.some(chip => chip.getBoundingClientRect().top > firstTopWithoutToggle + 4);
+    if (!wrapsWithoutToggle) {
         delete permsContainer.dataset.expanded;
         return;
     }
@@ -996,11 +999,11 @@ function syncAgentPermsOverflow(permsContainer) {
 
     permsContainer.prepend(toggleBtn);
 
-    const rowTop = chips[0].offsetTop;
+    const firstLineTop = chips[0].getBoundingClientRect().top;
     const overflowChips = [];
     for (let i = 0; i < chips.length; i++) {
         const chip = chips[i];
-        if (i > 0 && chip.offsetTop > rowTop + 4) {
+        if (i > 0 && chip.getBoundingClientRect().top > firstLineTop + 4) {
             overflowChips.push(chip);
         }
     }
@@ -1036,9 +1039,32 @@ function syncAgentPermsOverflow(permsContainer) {
     permsContainer.append(moreSpan);
 }
 
-window.addEventListener('resize', () => {
-    const perms = byId('agent-perms-list');
-    if (perms) {
-        syncAgentPermsOverflow(perms);
-    }
-});
+const permsResizeTarget = byId('agent-perms-list');
+if (permsResizeTarget && typeof ResizeObserver !== 'undefined') {
+    const permsObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        const nextWidth = entry ? Math.round(entry.contentRect.width) : permsResizeTarget.clientWidth;
+        if (nextWidth > 0 && Math.abs(nextWidth - lastPermsMeasuredWidth) >= 2) {
+            if (permsResizeRaf) {
+                cancelAnimationFrame(permsResizeRaf);
+            }
+            permsResizeRaf = requestAnimationFrame(() => {
+                permsResizeRaf = 0;
+                syncAgentPermsOverflow(permsResizeTarget);
+            });
+        }
+    });
+    permsObserver.observe(permsResizeTarget);
+} else {
+    window.addEventListener('resize', () => {
+        const perms = byId('agent-perms-list');
+        if (perms) {
+            syncAgentPermsOverflow(perms);
+        }
+    });
+}
+if (permsResizeTarget && document.fonts?.ready) {
+    document.fonts.ready.then(() => {
+        syncAgentPermsOverflow(permsResizeTarget);
+    });
+}

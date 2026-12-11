@@ -155,6 +155,10 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 .saved-prompt-card{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#202428;display:flex;flex-direction:column;gap:6px}
 .saved-prompt-title{font-size:13.5px;color:var(--text)}
 .saved-prompt-text{margin:0;font-size:13px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.saved-prompt-input,.saved-prompt-textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--text);font:inherit}
+.saved-prompt-input{font-size:13.5px;font-weight:600}
+.saved-prompt-textarea{min-height:68px;font-size:13px;line-height:1.45;resize:vertical}
+.saved-prompt-input:focus-visible,.saved-prompt-textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .saved-prompt-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 
 .empty{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px 24px;text-align:center}
@@ -457,6 +461,6 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261211-perms-6"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261211-prompts-edit-1"></script>
 </body>
 </html>

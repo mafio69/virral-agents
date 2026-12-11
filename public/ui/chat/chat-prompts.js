@@ -73,6 +73,31 @@ export class SavedPromptsStore {
         this.saveAll(next);
         return next;
     }
+
+    update(id, title, text) {
+        const cleanTitle = String(title || '').trim().slice(0, 80);
+        const cleanText = String(text || '').trim().slice(0, 2000);
+        if (!cleanTitle || !cleanText) {
+            return null;
+        }
+        let updated = null;
+        const next = this.list().map((item) => {
+            if (item.id !== id) {
+                return item;
+            }
+            updated = {
+                id: item.id,
+                title: cleanTitle,
+                text: cleanText,
+            };
+            return updated;
+        });
+        if (!updated) {
+            return null;
+        }
+        this.saveAll(next);
+        return updated;
+    }
 }
 
 export function renderSavedPrompts(container, prompts, handlers = {}, dom = document) {
@@ -93,13 +118,25 @@ export function renderSavedPrompts(container, prompts, handlers = {}, dom = docu
         card.className = 'saved-prompt-card';
         card.dataset.promptId = item.id;
 
-        const title = dom.createElement('strong');
-        title.className = 'saved-prompt-title';
-        title.textContent = item.title;
+        const titleInput = dom.createElement('input');
+        titleInput.type = 'text';
+        titleInput.className = 'saved-prompt-title saved-prompt-input';
+        titleInput.maxLength = 80;
+        titleInput.value = item.title;
+        titleInput.setAttribute('aria-label', 'Nazwa promptu');
 
-        const body = dom.createElement('p');
-        body.className = 'saved-prompt-text';
-        body.textContent = item.text;
+        const bodyInput = dom.createElement('textarea');
+        bodyInput.className = 'saved-prompt-text saved-prompt-textarea';
+        bodyInput.maxLength = 2000;
+        bodyInput.rows = 3;
+        bodyInput.value = item.text;
+        bodyInput.setAttribute('aria-label', 'Treść promptu');
+
+        const currentItem = () => ({
+            ...item,
+            title: String(titleInput.value ?? item.title).trim() || item.title,
+            text: String(bodyInput.value ?? item.text).trim() || item.text,
+        });
 
         const actions = dom.createElement('div');
         actions.className = 'saved-prompt-actions';
@@ -109,14 +146,21 @@ export function renderSavedPrompts(container, prompts, handlers = {}, dom = docu
         sendBtn.className = 'btn btn-silver btn-sm';
         sendBtn.dataset.action = 'send';
         sendBtn.textContent = 'Wyślij';
-        sendBtn.addEventListener('click', () => handlers.onSend?.(item));
+        sendBtn.addEventListener('click', () => handlers.onSend?.(currentItem()));
 
         const useBtn = dom.createElement('button');
         useBtn.type = 'button';
         useBtn.className = 'btn btn-sm';
         useBtn.dataset.action = 'use';
         useBtn.textContent = 'Wstaw';
-        useBtn.addEventListener('click', () => handlers.onUse?.(item));
+        useBtn.addEventListener('click', () => handlers.onUse?.(currentItem()));
+
+        const saveBtn = dom.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn btn-sm';
+        saveBtn.dataset.action = 'save';
+        saveBtn.textContent = 'Zapisz';
+        saveBtn.addEventListener('click', () => handlers.onSave?.(item, titleInput.value, bodyInput.value));
 
         const delBtn = dom.createElement('button');
         delBtn.type = 'button';
@@ -125,8 +169,8 @@ export function renderSavedPrompts(container, prompts, handlers = {}, dom = docu
         delBtn.textContent = 'Usuń';
         delBtn.addEventListener('click', () => handlers.onDelete?.(item));
 
-        actions.append(sendBtn, useBtn, delBtn);
-        card.append(title, body, actions);
+        actions.append(sendBtn, useBtn, saveBtn, delBtn);
+        card.append(titleInput, bodyInput, actions);
         list.append(card);
     }
 

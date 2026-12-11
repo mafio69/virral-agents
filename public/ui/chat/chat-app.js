@@ -10,7 +10,7 @@ import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
 import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-9';
-import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261210-wide-1';
+import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261211-prompts-edit-1';
 import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
@@ -736,6 +736,19 @@ function syncSavedPromptsUi() {
                 controller.setDraft(item.text);
                 autosize();
                 await controller.send();
+            },
+            onSave: (item, nextTitle, nextText) => {
+                const saved = promptsStore.update(item.id, nextTitle, nextText);
+                if (!saved) {
+                    if (promptMsgEl) {
+                        promptMsgEl.textContent = 'Nazwa i treść promptu nie mogą być puste.';
+                    }
+                    return;
+                }
+                if (promptMsgEl) {
+                    promptMsgEl.textContent = `Zapisano zmiany w prompcie „${saved.title}”.`;
+                }
+                syncSavedPromptsUi();
             },
             onDelete: (item) => {
                 promptsStore.remove(item.id);

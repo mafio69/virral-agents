@@ -353,8 +353,11 @@ export class ResearchPanel {
             this.state = state;
             this.ready = true;
             return true;
-        } catch {
-            this.onNotice('Operacja źródeł nie powiodła się. Odśwież listę przed ponowną decyzją; niczego nie ponawiam automatycznie.', true);
+        } catch (error) {
+            const detail = typeof error?.message === 'string' && error.message.trim() !== ''
+                ? ` (${error.message.trim()})`
+                : '';
+            this.onNotice(`Operacja źródeł nie powiodła się${detail}. Odśwież listę przed ponowną decyzją; niczego nie ponawiam automatycznie.`, true);
             this.resume = false;
             return false;
         } finally {

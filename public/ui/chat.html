@@ -8,7 +8,7 @@
 <title>Virral Agents — czat</title>
 <link rel="icon" href="data:,">
 <style>
-:root{--side-w:288px;--col:800px}
+:root{--side-w:288px;--col:90%}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
@@ -94,7 +94,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 /* rozmowa */
 #chat-messages{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:#3a3e44 transparent}
 .thread{width:100%;max-width:var(--col);margin:0 auto;padding:28px 24px 20px;display:flex;flex-direction:column;gap:30px}
-.msg.user{align-self:flex-end;max-width:min(82%,640px);padding:10px 15px;background:var(--field);border:1px solid var(--line);border-radius:16px 16px 4px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;max-width:min(82%,960px);padding:10px 15px;background:var(--field);border:1px solid var(--line);border-radius:16px 16px 4px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.ai{display:grid;grid-template-columns:28px minmax(0,1fr);gap:14px}
 .msg.ai .body{min-width:0}
 .prose{font-size:15.5px;line-height:1.72;overflow-wrap:anywhere}
@@ -153,7 +153,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 
 /* dół: status, pole, podpowiedź, ściąga */
 .dock{flex:none;padding:6px 24px calc(14px + env(safe-area-inset-bottom))}
-.dock-in{max-width:var(--col);margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.dock-in{width:100%;max-width:var(--col);margin:0 auto;display:flex;flex-direction:column;gap:8px}
 #chat-status{min-height:18px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--muted)}
 #chat-status[data-kind=error]{color:var(--danger)}
 #chat-status[data-kind=busy]::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid #4a5056;border-top-color:var(--accent);animation:spin .8s linear infinite}
@@ -203,6 +203,7 @@ svg.mark{width:28px;height:28px;flex:none;fill:none}
 
 /* ---------- telefon / wąskie okno ---------- */
 @media (max-width:860px){
+  :root{--col:100%}
   #sidebar{position:fixed;inset:0 auto 0 0;z-index:20;width:min(86vw,320px);transform:translateX(-100%);box-shadow:8px 0 40px rgba(0,0,0,.5)}
   #app[data-sidebar=open] #sidebar{transform:none}
   #app[data-sidebar=open] .scrim{display:block;position:fixed;inset:0;z-index:19;background:rgba(5,6,7,.6)}
@@ -390,7 +391,7 @@ echo "Cześć";
             <button type="button" id="search-more" class="btn btn-sm" aria-expanded="false" aria-controls="search-more-panel">Filtry</button>
           </div>
           <div class="search-meta">
-            <label class="search-mode-toggle"><input type="checkbox" id="search-ephemeral"> Doraźne (skasuj po odpowiedzi)</label>
+            <label class="search-mode-toggle" title="Jednorazowe (ephemeral) — źródła zostaną automatycznie wyczyszczone po odpowiedzi AI"><input type="checkbox" id="search-ephemeral"> Jednorazowe (skasuj po odpowiedzi)</label>
             <label class="research-mode"><input type="checkbox" id="research-mode"> AI może prosić o WWW (ASK)</label>
           </div>
           <div id="search-more-panel" class="search-more-panel" hidden>
@@ -472,6 +473,6 @@ echo "Cześć";
 
 <script src="/ui/lib/marked.umd.js"></script>
 <script src="/ui/lib/purify.min.js"></script>
-<script type="module" src="/ui/chat/chat-app.js?v=20261208-my-agents-2"></script>
+<script type="module" src="/ui/chat/chat-app.js?v=20261211-prompts-edit-1"></script>
 </body>
 </html>

@@ -257,11 +257,16 @@ test('SavedPromptsStore persists added and removed prompts with default fallback
     const reloaded = new SavedPromptsStore(fakeStorage);
     assert.equal(reloaded.list()[0].title, 'Przegląd tygodnia');
 
+    const edited = reloaded.update(added.id, 'Przegląd tygodnia v2', 'Nowa treść promptu.');
+    assert.ok(edited);
+    assert.equal(reloaded.list()[0].title, 'Przegląd tygodnia v2');
+    assert.equal(reloaded.list()[0].text, 'Nowa treść promptu.');
+
     reloaded.remove(added.id);
     assert.equal(reloaded.list().length, DEFAULT_AGENT_PROMPTS.length);
 });
 
-test('renderSavedPrompts renders send, use and delete buttons and invokes handlers', () => {
+test('renderSavedPrompts renders editable inputs and send, use, save and delete buttons', () => {
     const container = new MockElement('div');
     const calls = [];
     const prompt = { id: 'p1', title: 'Poranny przegląd', text: 'Sprawdź kalendarz i Gmail.' };
@@ -269,18 +274,33 @@ test('renderSavedPrompts renders send, use and delete buttons and invokes handle
     renderSavedPrompts(container, [prompt], {
         onSend: item => calls.push(['send', item.id]),
         onUse: item => calls.push(['use', item.id]),
+        onSave: (item, title, text) => calls.push(['save', item.id, title, text]),
         onDelete: item => calls.push(['delete', item.id]),
     }, mockDom);
 
+    const titleInput = container.findAll(el => el.tag === 'input')[0];
+    const bodyInput = container.findAll(el => el.tag === 'textarea')[0];
+    assert.equal(titleInput.value, 'Poranny przegląd');
+    assert.equal(bodyInput.value, 'Sprawdź kalendarz i Gmail.');
+    titleInput.value = 'Poranny przegląd 2';
+    bodyInput.value = 'Zaktualizowany tekst promptu.';
+
     const sendBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'send')[0];
     const useBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'use')[0];
+    const saveBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'save')[0];
     const delBtn = container.findAll(el => el.tag === 'button' && el.dataset.action === 'delete')[0];
 
     sendBtn.listeners.click();
     useBtn.listeners.click();
+    saveBtn.listeners.click();
     delBtn.listeners.click();
 
-    assert.deepEqual(calls, [['send', 'p1'], ['use', 'p1'], ['delete', 'p1']]);
+    assert.deepEqual(calls, [
+        ['send', 'p1'],
+        ['use', 'p1'],
+        ['save', 'p1', 'Poranny przegląd 2', 'Zaktualizowany tekst promptu.'],
+        ['delete', 'p1'],
+    ]);
 });
 
 test('createApprovalCard displays explicit scene effect warning for HA scene.turn_on', () => {

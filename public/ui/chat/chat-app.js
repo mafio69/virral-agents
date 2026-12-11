@@ -10,12 +10,14 @@ import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
 import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-9';
-import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261208-my-agents-5';
+import { SavedPromptsStore, renderSavedPrompts } from './chat-prompts.js?v=20261211-prompts-edit-1';
 import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
 let cachedAgentResources = null;
 let agentResourcesLoaded = false;
+let lastPermsMeasuredWidth = 0;
+let permsResizeRaf = 0;
 
 let preparingImage = false;
 let researchPanel;
@@ -681,9 +683,11 @@ async function refreshAgentResources(currentMessages = []) {
     try {
         cachedAgentResources = await controller.api.getAgentResources();
         renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
+        syncAgentPermsOverflow(perms);
     } catch {
         if (cachedAgentResources) {
             renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
+            syncAgentPermsOverflow(perms);
         }
     }
     void refreshAgentMemoryCount();
@@ -695,7 +699,9 @@ if (budgetAddBtn) {
         budgetAddBtn.disabled = true;
         try {
             cachedAgentResources = await controller.api.addExtraAgentTokens();
-            renderAgentResources(byId('agent-resource-bar'), byId('agent-perms-list'), cachedAgentResources, sumSessionTokens(controller.state.messages));
+            const perms = byId('agent-perms-list');
+            renderAgentResources(byId('agent-resource-bar'), perms, cachedAgentResources, sumSessionTokens(controller.state.messages));
+            syncAgentPermsOverflow(perms);
             controller.update({ notice: 'Dodano +50 000 tokenów do Twojego dzisiejszego limitu agenta.', error: '' });
         } catch (error) {
             controller.update({ error: error?.message || 'Nie udało się dodać dodatkowych tokenów.', notice: '' });
@@ -730,6 +736,19 @@ function syncSavedPromptsUi() {
                 controller.setDraft(item.text);
                 autosize();
                 await controller.send();
+            },
+            onSave: (item, nextTitle, nextText) => {
+                const saved = promptsStore.update(item.id, nextTitle, nextText);
+                if (!saved) {
+                    if (promptMsgEl) {
+                        promptMsgEl.textContent = 'Nazwa i treść promptu nie mogą być puste.';
+                    }
+                    return;
+                }
+                if (promptMsgEl) {
+                    promptMsgEl.textContent = `Zapisano zmiany w prompcie „${saved.title}”.`;
+                }
+                syncSavedPromptsUi();
             },
             onDelete: (item) => {
                 promptsStore.remove(item.id);
@@ -951,5 +970,114 @@ if (memoryForm && memoryTitleInput && memoryContentInput) {
                 memoryMsgEl.textContent = error?.message || 'Nie udało się zapisać wpisu pamięci.';
             }
         }
+    });
+}
+
+function syncAgentPermsOverflow(permsContainer) {
+    if (!permsContainer) {
+        return;
+    }
+    const wasExpanded = permsContainer.dataset.expanded === 'true';
+    const chips = Array.from(permsContainer.querySelectorAll('.agent-perm-chip'));
+    permsContainer.querySelectorAll('.agent-perms-more, .agent-perms-toggle').forEach(node => node.remove());
+    if (chips.length === 0) {
+        delete permsContainer.dataset.expanded;
+        return;
+    }
+    for (const chip of chips) {
+        permsContainer.append(chip);
+    }
+
+    const containerWidth = permsContainer.clientWidth;
+    if (containerWidth <= 0) {
+        return;
+    }
+    lastPermsMeasuredWidth = containerWidth;
+
+    const firstTopWithoutToggle = chips[0].getBoundingClientRect().top;
+    const wrapsWithoutToggle = chips.some(chip => chip.getBoundingClientRect().top > firstTopWithoutToggle + 4);
+    if (!wrapsWithoutToggle) {
+        delete permsContainer.dataset.expanded;
+        return;
+    }
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'agent-perms-toggle';
+    toggleBtn.setAttribute('aria-expanded', wasExpanded ? 'true' : 'false');
+    const toggleLabel = wasExpanded ? 'Zwiń uprawnienia' : 'Rozwiń pozostałe uprawnienia';
+    toggleBtn.setAttribute('aria-label', toggleLabel);
+    toggleBtn.title = toggleLabel;
+    toggleBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5"/></svg>';
+
+    permsContainer.prepend(toggleBtn);
+
+    const firstLineTop = chips[0].getBoundingClientRect().top;
+    const overflowChips = [];
+    for (let i = 0; i < chips.length; i++) {
+        const chip = chips[i];
+        if (i > 0 && chip.getBoundingClientRect().top > firstLineTop + 4) {
+            overflowChips.push(chip);
+        }
+    }
+
+    if (overflowChips.length === 0) {
+        toggleBtn.remove();
+        delete permsContainer.dataset.expanded;
+        return;
+    }
+
+    const moreSpan = document.createElement('span');
+    moreSpan.className = 'agent-perms-more';
+    moreSpan.hidden = !wasExpanded;
+    for (const chip of overflowChips) {
+        moreSpan.append(chip);
+    }
+
+    toggleBtn.addEventListener('click', () => {
+        const expanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+        const nextExpanded = !expanded;
+        moreSpan.hidden = !nextExpanded;
+        toggleBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+        const nextLabel = nextExpanded ? 'Zwiń uprawnienia' : 'Rozwiń pozostałe uprawnienia';
+        toggleBtn.setAttribute('aria-label', nextLabel);
+        toggleBtn.title = nextLabel;
+        if (nextExpanded) {
+            permsContainer.dataset.expanded = 'true';
+        } else {
+            delete permsContainer.dataset.expanded;
+        }
+    });
+
+    permsContainer.append(moreSpan);
+}
+
+const permsResizeTarget = byId('agent-perms-list');
+if (permsResizeTarget && typeof ResizeObserver !== 'undefined') {
+    const permsObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        const nextWidth = entry ? Math.round(entry.contentRect.width) : permsResizeTarget.clientWidth;
+        if (nextWidth > 0 && Math.abs(nextWidth - lastPermsMeasuredWidth) >= 2) {
+            if (permsResizeRaf) {
+                cancelAnimationFrame(permsResizeRaf);
+            }
+            permsResizeRaf = requestAnimationFrame(() => {
+                permsResizeRaf = 0;
+                syncAgentPermsOverflow(permsResizeTarget);
+            });
+        }
+    });
+    permsObserver.observe(permsResizeTarget);
+} else {
+    window.addEventListener('resize', () => {
+        const perms = byId('agent-perms-list');
+        if (perms) {
+            syncAgentPermsOverflow(perms);
+        }
+    });
+}
+if (permsResizeTarget && document.fonts?.ready) {
+    document.fonts.ready.then(() => {
+        syncAgentPermsOverflow(permsResizeTarget);
     });
 }

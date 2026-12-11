@@ -12,6 +12,7 @@ import {
     DEFAULT_AGENT_PROMPTS,
     SavedPromptsStore,
     renderSavedPrompts,
+    extractSearchQueriesFromPrompt,
 } from '../../public/ui/chat/chat-prompts.js';
 import {
     MEMORY_CATEGORY_LABELS,
@@ -368,4 +369,24 @@ test('renderAgentResources shows approximate daily USD cost pill when provided',
     const pills = bar.findAll(el => el.className === 'agent-res-pill').map(el => el.textContent);
     assert.equal(pills.length, 4);
     assert.equal(pills[3], 'Koszt dziś: ~$0.12');
+});
+
+test('extractSearchQueriesFromPrompt parses Zapytania WWW section up to 5 items', () => {
+    const sample = [
+        'Przygotuj prasówkę.',
+        '',
+        'Zapytania WWW:',
+        '- najważniejsze wiadomości Polska',
+        '- Poland news BBC CNN',
+        '- world breaking news',
+        '',
+        'Dodatkowa uwaga.',
+    ].join('\n');
+
+    assert.deepEqual(extractSearchQueriesFromPrompt(sample), [
+        'najważniejsze wiadomości Polska',
+        'Poland news BBC CNN',
+        'world breaking news',
+    ]);
+    assert.deepEqual(extractSearchQueriesFromPrompt('Zwykły prompt bez zapytań.'), []);
 });

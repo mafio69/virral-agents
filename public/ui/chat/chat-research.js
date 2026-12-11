@@ -32,10 +32,12 @@ const node = (tag, text, className = '') => {
     return el;
 };
 
+const MAX_EXTRA_QUERIES = 4;
+
 /** Durable server state; result replacement never clears the selected source shelf. */
 export class ResearchPanel {
-    constructor(api, { query, search, body, summary, filters = null, modeControl = null, onBusy = () => {}, onNotice = () => {}, onResume = () => {}, onAgent = () => {}, onActivity = () => {}, onContinue = () => {}, onContinuationChange = () => {}, onState = () => {}, continueControl = null, newPromptControl = null, newChatControl = null, onNewPrompt = () => {}, onNewChat = () => {}, continueLabel = 'Kontynuuj z wybranymi stronami', canContinue = () => true }) {
-        Object.assign(this, { api, query, search, body, summary, filters, modeControl, onBusy, onNotice, onResume, onAgent, onActivity, onContinue, onContinuationChange, onState, continueControl, newPromptControl, newChatControl, onNewPrompt, onNewChat, continueLabel, canContinue });
+    constructor(api, { query, search, body, summary, addQueryButton = null, extraQueriesContainer = null, filters = null, modeControl = null, onBusy = () => {}, onNotice = () => {}, onResume = () => {}, onAgent = () => {}, onActivity = () => {}, onContinue = () => {}, onContinuationChange = () => {}, onState = () => {}, continueControl = null, newPromptControl = null, newChatControl = null, onNewPrompt = () => {}, onNewChat = () => {}, continueLabel = 'Kontynuuj z wybranymi stronami', canContinue = () => true }) {
+        Object.assign(this, { api, query, search, body, summary, addQueryButton, extraQueriesContainer, filters, modeControl, onBusy, onNotice, onResume, onAgent, onActivity, onContinue, onContinuationChange, onState, continueControl, newPromptControl, newChatControl, onNewPrompt, onNewChat, continueLabel, canContinue });
         this.scope = null;
         this.version = 0;
         this.busy = false;
@@ -47,6 +49,7 @@ export class ResearchPanel {
         this.continueButton = null;
         this.refreshQueued = false;
         this.bulkApproval = null;
+        this.extraInputs = [];
         continueControl?.addEventListener('click', () => this.continueWithSources());
         newPromptControl?.addEventListener('click', () => {
             if (this.ready && !this.busy && !this.continuing && this.state.sources.length) {
@@ -58,10 +61,17 @@ export class ResearchPanel {
                 void this.onNewChat();
             }
         });
+        addQueryButton?.addEventListener('click', () => {
+            const inputEl = this.addQueryField('');
+            inputEl?.focus();
+        });
         query.addEventListener('input', () => this.updateButton());
         search.addEventListener('click', () => {
-            const text = query.value.trim();
             if (!this.canSearch()) {
+                return;
+            }
+            const queries = this.collectQueries();
+            if (queries.length === 0) {
                 return;
             }
             // Filters travel as tokens; the backend composes the final query string.
@@ -71,23 +81,110 @@ export class ResearchPanel {
                 this.onNotice('Popraw filtr „Strona” — podaj domenę, np. wikipedia.org.');
                 return;
             }
+            void this.proposeQueries(queries, filters);
+        });
+        this.render();
+    }
+
+    addQueryField(initialValue = '') {
+        if (!this.extraQueriesContainer || this.extraInputs.length >= MAX_EXTRA_QUERIES) {
+            return null;
+        }
+        const row = node('div', undefined, 'search-extra-row');
+        const inputEl = document.createElement('input');
+        inputEl.type = 'text';
+        inputEl.maxLength = 1000;
+        inputEl.className = 'search-extra-input';
+        inputEl.placeholder = `Dodatkowe zapytanie WWW (${this.extraInputs.length + 2}/${MAX_EXTRA_QUERIES + 1})`;
+        inputEl.autocomplete = 'off';
+        inputEl.value = String(initialValue || '');
+        inputEl.disabled = this.scope === null || this.busy;
+        inputEl.addEventListener('input', () => this.updateButton());
+
+        const removeBtn = node('button', '×', 'btn btn-icon search-remove-query');
+        removeBtn.type = 'button';
+        removeBtn.title = 'Usuń zapytanie';
+        removeBtn.setAttribute('aria-label', 'Usuń zapytanie');
+        removeBtn.addEventListener('click', () => {
+            this.extraInputs = this.extraInputs.filter(item => item !== inputEl);
+            row.remove();
+            this.updateButton();
+        });
+
+        row.append(inputEl, removeBtn);
+        this.extraQueriesContainer.append(row);
+        this.extraInputs.push(inputEl);
+        this.updateButton();
+        return inputEl;
+    }
+
+    clearExtraQueryFields() {
+        this.extraInputs = [];
+        if (this.extraQueriesContainer) {
+            this.extraQueriesContainer.replaceChildren();
+        }
+    }
+
+    setQueries(queries) {
+        const clean = Array.isArray(queries)
+            ? queries.map(q => String(q || '').trim()).filter(q => q !== '').slice(0, MAX_EXTRA_QUERIES + 1)
+            : [];
+        this.clearExtraQueryFields();
+        this.query.value = clean[0] || '';
+        for (let i = 1; i < clean.length; i++) {
+            this.addQueryField(clean[i]);
+        }
+        this.updateButton();
+    }
+
+    collectQueries() {
+        const raw = [this.query.value, ...this.extraInputs.map(el => el.value)];
+        const result = [];
+        for (const item of raw) {
+            const trimmed = String(item || '').trim();
+            if (trimmed !== '' && !result.includes(trimmed)) {
+                result.push(trimmed);
+            }
+        }
+        return result;
+    }
+
+    async proposeQueries(queries, filters) {
+        const version = this.version;
+        let proposed = 0;
+        for (const text of queries) {
+            if (version !== this.version) {
+                return;
+            }
             const request = {
                 kind: 'search',
                 query: text,
                 ...filters,
                 ...(this.modeControl?.checked ? { mode: 'ephemeral' } : {}),
             };
-            void this.run('propose', { request }).then(ok => {
-                if (ok) {
-                    this.onNotice('Sprawdź dokładne zapytanie poniżej i wybierz Allow lub Deny.');
-                }
-            });
-        });
-        this.render();
+            const ok = await this.run('propose', { request });
+            if (!ok) {
+                return;
+            }
+            proposed++;
+        }
+        if (proposed > 1) {
+            this.onNotice(`Dodano ${proposed} zapytania do kolejki zgód. Zatwierdź pojedynczo lub kliknij „Zezwól wszystkim”.`);
+        } else if (proposed === 1) {
+            this.onNotice('Sprawdź dokładne zapytanie poniżej i wybierz Allow lub Deny.');
+        }
     }
 
     canSearch() {
-        return this.scope !== null && this.ready && !this.busy && !this.continuing && this.query.value.trim() !== '' && new TextEncoder().encode(this.query.value.trim()).length <= 1000;
+        if (this.scope === null || !this.ready || this.busy || this.continuing) {
+            return false;
+        }
+        const queries = this.collectQueries();
+        if (queries.length === 0) {
+            return false;
+        }
+        const encoder = new TextEncoder();
+        return queries.every(q => encoder.encode(q).length <= 1000);
     }
     hasContent() {
         return Boolean(
@@ -108,6 +205,12 @@ export class ResearchPanel {
     updateButton() {
         this.search.disabled = !this.canSearch();
         this.query.disabled = this.scope === null || this.busy;
+        for (const extraInput of this.extraInputs) {
+            extraInput.disabled = this.scope === null || this.busy;
+        }
+        if (this.addQueryButton) {
+            this.addQueryButton.disabled = this.scope === null || this.busy || this.extraInputs.length >= MAX_EXTRA_QUERIES;
+        }
         if (this.modeControl) {
             this.modeControl.disabled = this.scope === null || this.busy;
         }
@@ -250,8 +353,11 @@ export class ResearchPanel {
             this.state = state;
             this.ready = true;
             return true;
-        } catch {
-            this.onNotice('Operacja źródeł nie powiodła się. Odśwież listę przed ponowną decyzją; niczego nie ponawiam automatycznie.', true);
+        } catch (error) {
+            const detail = typeof error?.message === 'string' && error.message.trim() !== ''
+                ? ` (${error.message.trim()})`
+                : '';
+            this.onNotice(`Operacja źródeł nie powiodła się${detail}. Odśwież listę przed ponowną decyzją; niczego nie ponawiam automatycznie.`, true);
             this.resume = false;
             return false;
         } finally {
@@ -325,6 +431,49 @@ export class ResearchPanel {
         return this.state.actions.filter(action => action.status === 'pending' && action.request.kind === 'fetch' && selected.has(action.request.url));
     }
 
+    pendingSearches() {
+        return this.state.actions.filter(action => action.status === 'pending' && action.request.kind === 'search');
+    }
+
+    async decideAllSearches(allow) {
+        if (this.busy) {
+            return;
+        }
+        const searches = this.pendingSearches();
+        if (searches.length === 0) {
+            return;
+        }
+        const version = this.version;
+        this.onActivity(allow ? 'searching' : 'idle');
+        let failures = 0;
+        for (const action of searches) {
+            if (version !== this.version) {
+                return;
+            }
+            if (!this.pendingSearches().some(item => item.id === action.id)) {
+                continue;
+            }
+            const ok = await this.run('decide', { id: action.id, allow });
+            if (!ok) {
+                this.onActivity('error');
+                return;
+            }
+            if (allow && this.state.actions.find(item => item.id === action.id)?.status === 'failed') {
+                failures++;
+            }
+        }
+        this.onActivity(allow ? (failures === searches.length ? 'error' : 'done') : 'idle');
+        if (!allow) {
+            this.onNotice('Odrzucono wszystkie oczekujące wyszukiwania WWW.');
+            return;
+        }
+        if (failures > 0) {
+            this.onNotice(`Zakończono wyszukiwanie (błędy: ${failures}/${searches.length}). Sprawdź listy poniżej.`);
+            return;
+        }
+        this.onNotice('Wszystkie wyszukiwania zakończone — wyniki są w osobnych listach poniżej (limit 20 źródeł).');
+    }
+
     async fetchAll() {
         if (this.busy || !this.bulkApproval) {
             return;
@@ -394,6 +543,24 @@ export class ResearchPanel {
             }
             this.continueButton = button;
             this.updateButton();
+        }
+        const pendingSearches = pending.filter(action => action.request.kind === 'search');
+        if (pendingSearches.length >= 2) {
+            const bulkRow = node('div', undefined, 'research-approve-all');
+            const allowAllBtn = node('button', `Zezwól wszystkim (${pendingSearches.length})`, 'btn btn-silver btn-sm');
+            allowAllBtn.type = 'button';
+            allowAllBtn.disabled = this.busy;
+            allowAllBtn.addEventListener('click', () => {
+                void this.decideAllSearches(true);
+            });
+            const denyAllBtn = node('button', 'Odmów wszystkim', 'btn btn-sm');
+            denyAllBtn.type = 'button';
+            denyAllBtn.disabled = this.busy;
+            denyAllBtn.addEventListener('click', () => {
+                void this.decideAllSearches(false);
+            });
+            bulkRow.append(allowAllBtn, denyAllBtn);
+            this.body.append(bulkRow);
         }
         pending.forEach(action => {
             const card = node('section', undefined, 'research-permission');

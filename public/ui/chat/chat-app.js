@@ -953,3 +953,28 @@ if (memoryForm && memoryTitleInput && memoryContentInput) {
         }
     });
 }
+
+const agentPermsToggleEl = byId('agent-perms-list');
+if (agentPermsToggleEl) {
+    const toggleAgentPerms = () => {
+        const expanded = agentPermsToggleEl.dataset.expanded === 'true';
+        if (expanded) {
+            delete agentPermsToggleEl.dataset.expanded;
+            agentPermsToggleEl.setAttribute('aria-expanded', 'false');
+        } else {
+            agentPermsToggleEl.dataset.expanded = 'true';
+            agentPermsToggleEl.setAttribute('aria-expanded', 'true');
+        }
+    };
+    agentPermsToggleEl.addEventListener('click', (event) => {
+        if (event.target.closest('.agent-perm-chip') || event.target === agentPermsToggleEl) {
+            toggleAgentPerms();
+        }
+    });
+    agentPermsToggleEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            toggleAgentPerms();
+        }
+    });
+}

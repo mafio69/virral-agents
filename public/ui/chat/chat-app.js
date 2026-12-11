@@ -681,9 +681,11 @@ async function refreshAgentResources(currentMessages = []) {
     try {
         cachedAgentResources = await controller.api.getAgentResources();
         renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
+        syncAgentPermsOverflow(perms);
     } catch {
         if (cachedAgentResources) {
             renderAgentResources(bar, perms, cachedAgentResources, sumSessionTokens(currentMessages));
+            syncAgentPermsOverflow(perms);
         }
     }
     void refreshAgentMemoryCount();
@@ -695,7 +697,9 @@ if (budgetAddBtn) {
         budgetAddBtn.disabled = true;
         try {
             cachedAgentResources = await controller.api.addExtraAgentTokens();
-            renderAgentResources(byId('agent-resource-bar'), byId('agent-perms-list'), cachedAgentResources, sumSessionTokens(controller.state.messages));
+            const perms = byId('agent-perms-list');
+            renderAgentResources(byId('agent-resource-bar'), perms, cachedAgentResources, sumSessionTokens(controller.state.messages));
+            syncAgentPermsOverflow(perms);
             controller.update({ notice: 'Dodano +50 000 tokenów do Twojego dzisiejszego limitu agenta.', error: '' });
         } catch (error) {
             controller.update({ error: error?.message || 'Nie udało się dodać dodatkowych tokenów.', notice: '' });
@@ -954,27 +958,87 @@ if (memoryForm && memoryTitleInput && memoryContentInput) {
     });
 }
 
-const agentPermsToggleEl = byId('agent-perms-list');
-if (agentPermsToggleEl) {
-    const toggleAgentPerms = () => {
-        const expanded = agentPermsToggleEl.dataset.expanded === 'true';
-        if (expanded) {
-            delete agentPermsToggleEl.dataset.expanded;
-            agentPermsToggleEl.setAttribute('aria-expanded', 'false');
+function syncAgentPermsOverflow(permsContainer) {
+    if (!permsContainer) {
+        return;
+    }
+    const wasExpanded = permsContainer.dataset.expanded === 'true';
+    const chips = Array.from(permsContainer.querySelectorAll('.agent-perm-chip'));
+    permsContainer.querySelectorAll('.agent-perms-more, .agent-perms-toggle').forEach(node => node.remove());
+    if (chips.length === 0) {
+        delete permsContainer.dataset.expanded;
+        return;
+    }
+    for (const chip of chips) {
+        permsContainer.append(chip);
+    }
+
+    const containerWidth = permsContainer.clientWidth;
+    if (containerWidth <= 0) {
+        return;
+    }
+
+    const firstTop = chips[0].offsetTop;
+    const wrapsToNextLine = chips.some(chip => chip.offsetTop > firstTop);
+    if (!wrapsToNextLine) {
+        delete permsContainer.dataset.expanded;
+        return;
+    }
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'agent-perms-toggle';
+    toggleBtn.setAttribute('aria-expanded', wasExpanded ? 'true' : 'false');
+    const toggleLabel = wasExpanded ? 'Zwiń uprawnienia' : 'Rozwiń pozostałe uprawnienia';
+    toggleBtn.setAttribute('aria-label', toggleLabel);
+    toggleBtn.title = toggleLabel;
+    toggleBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5"/></svg>';
+
+    permsContainer.prepend(toggleBtn);
+
+    const rowTop = chips[0].offsetTop;
+    const overflowChips = [];
+    for (let i = 0; i < chips.length; i++) {
+        const chip = chips[i];
+        if (i > 0 && chip.offsetTop > rowTop + 4) {
+            overflowChips.push(chip);
+        }
+    }
+
+    if (overflowChips.length === 0) {
+        toggleBtn.remove();
+        delete permsContainer.dataset.expanded;
+        return;
+    }
+
+    const moreSpan = document.createElement('span');
+    moreSpan.className = 'agent-perms-more';
+    moreSpan.hidden = !wasExpanded;
+    for (const chip of overflowChips) {
+        moreSpan.append(chip);
+    }
+
+    toggleBtn.addEventListener('click', () => {
+        const expanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+        const nextExpanded = !expanded;
+        moreSpan.hidden = !nextExpanded;
+        toggleBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+        const nextLabel = nextExpanded ? 'Zwiń uprawnienia' : 'Rozwiń pozostałe uprawnienia';
+        toggleBtn.setAttribute('aria-label', nextLabel);
+        toggleBtn.title = nextLabel;
+        if (nextExpanded) {
+            permsContainer.dataset.expanded = 'true';
         } else {
-            agentPermsToggleEl.dataset.expanded = 'true';
-            agentPermsToggleEl.setAttribute('aria-expanded', 'true');
-        }
-    };
-    agentPermsToggleEl.addEventListener('click', (event) => {
-        if (event.target.closest('.agent-perm-chip') || event.target === agentPermsToggleEl) {
-            toggleAgentPerms();
+            delete permsContainer.dataset.expanded;
         }
     });
-    agentPermsToggleEl.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            toggleAgentPerms();
-        }
-    });
+
+    permsContainer.append(moreSpan);
 }
+
+window.addEventListener('resize', () => {
+    const perms = byId('agent-perms-list');
+    if (perms) {
+        syncAgentPermsOverflow(perms);
+    }
+});

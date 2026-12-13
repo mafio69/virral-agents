@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-13 (2) — Prasówka: 5 zapytań `site:` (Polska + BBC/CNN/Fox/ABC) i auto-load zapytań z sugestii
+
+- **Prompt Prasówki (`public/ui/chat/chat-prompts.js`, `public/ui/chat/chat-app.js`, `agents.html`, `chat.html`):** rozbito sekcję `Zapytania WWW:` w domyślnej Prasówce na 5 zapytań z operatorem `site:` (polskie portale, Polska w zachodnich mediach, świat BBC, świat CNN/ABC, świat Fox News) oraz włączono automatyczne ładowanie zapytań do panelu wielozapytaniowego również przy kliknięciu przycisku sugestii (`[data-suggest]`). Podbito `?v=20261213-prasowka-1`.
+- **Testy (`tests/ui/chat-tools.test.mjs`):** dodano test weryfikujący 5 zapytań `site:` w domyślnej Prasówce.
+
 ## 2026-12-13 — FIRE: Moi Agenci (`/agents`) + domyślne pozwolenie na pytanie o WWW (ASK) bez utraty narzędzi agenta
 
 - **Naprawa regresu (`ChatService`, `ChatReplyGenerator`, `AgentRunner`, `public/ui/agents.html`):**

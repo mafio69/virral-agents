@@ -390,3 +390,17 @@ test('extractSearchQueriesFromPrompt parses Zapytania WWW section up to 5 items'
     ]);
     assert.deepEqual(extractSearchQueriesFromPrompt('Zwykły prompt bez zapytań.'), []);
 });
+
+test('default Prasówka prompt extracts 5 targeted site: queries including BBC, CNN, Fox and ABC', () => {
+    const newsPrompt = DEFAULT_AGENT_PROMPTS.find(item => item.id === 'default-news-brief');
+    assert.ok(newsPrompt);
+
+    const queries = extractSearchQueriesFromPrompt(newsPrompt.text);
+    assert.equal(queries.length, 5);
+    const joined = queries.join('\n');
+    assert.ok(joined.includes('site:wyborcza.pl'));
+    assert.ok(joined.includes('site:bbc.com'));
+    assert.ok(joined.includes('site:cnn.com'));
+    assert.ok(joined.includes('site:foxnews.com'));
+    assert.ok(joined.includes('site:abcnews.go.com'));
+});

@@ -194,7 +194,7 @@ return function (ContainerBuilder $containerBuilder) {
                 agentAuditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
                 agentAllowedProviders: is_array($c->get('settings')['agent']['allowed_providers'] ?? null)
                     ? array_values($c->get('settings')['agent']['allowed_providers'])
-                    : ['anthropic', 'google'],
+                    : ['anthropic', 'google', 'openai'],
                 agentMemoryRepository: $c->get(\App\Repository\AgentMemoryRepository::class),
                 agentBudgetRepository: $c->get(\App\Repository\AgentBudgetRepository::class),
             );
@@ -271,8 +271,8 @@ return function (ContainerBuilder $containerBuilder) {
         ),
         \App\Infrastructure\Tools\ToolRegistry::class => function (ContainerInterface $c) {
             $tools = [
-                new \App\Infrastructure\Tools\WebSearchTool(),
-                new \App\Infrastructure\Tools\WebFetchTool(),
+                new \App\Infrastructure\Tools\WebSearchTool($c->get(\App\Infrastructure\Search\SearchClientInterface::class)),
+                new \App\Infrastructure\Tools\WebFetchTool($c->get(\App\Infrastructure\Search\WebPageFetcherInterface::class)),
             ];
             $todoistFind = $c->get(\App\Infrastructure\Tools\TodoistFindTasksTool::class);
             if ($todoistFind->isConfigured()) {
@@ -347,6 +347,7 @@ return function (ContainerBuilder $containerBuilder) {
                 auditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
                 memoryRepository: $c->get(\App\Repository\AgentMemoryRepository::class),
                 budgetRepository: $c->get(\App\Repository\AgentBudgetRepository::class),
+                researchMaxIterations: (int) ($agent['research_max_iterations'] ?? \App\Service\AgentRunner::DEFAULT_RESEARCH_MAX_ITERATIONS),
             );
         },
         \App\Infrastructure\Approval\TelegramApprovalGateway::class => function (ContainerInterface $c) {
@@ -384,7 +385,11 @@ return function (ContainerBuilder $containerBuilder) {
             acceptLanguage: $c->get('settings')['research']['fetch_accept_language'] ?? '',
         ),
         \App\Service\ResearchServiceInterface::class => fn (ContainerInterface $c) => new \App\Service\ResearchService($c->get(\App\Repository\ResearchRepositoryInterface::class), $c->get(ChatRepository::class), $c->get(\App\Infrastructure\Search\SearchClientInterface::class), $c->get(\App\Infrastructure\Search\WebPageFetcherInterface::class)),
-        \App\Service\ResearchReplyGeneratorInterface::class => fn (ContainerInterface $c) => new \App\Service\ResearchReplyGenerator($c->get(\App\Service\ResearchServiceInterface::class), $c->get(\App\Service\ChatReplyGeneratorInterface::class)),
+        \App\Service\ResearchReplyGeneratorInterface::class => fn (ContainerInterface $c) => new \App\Service\ResearchReplyGenerator(
+            $c->get(\App\Service\ResearchServiceInterface::class),
+            $c->get(\App\Service\ChatReplyGeneratorInterface::class),
+            $c->get(\App\Service\AgentRunner::class),
+        ),
         \App\Controller\ChatController::class => function (ContainerInterface $c) {
             return new \App\Controller\ChatController(
                 $c->get(\App\Mapper\Chat\CreateChatInputMapper::class),

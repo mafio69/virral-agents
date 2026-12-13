@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-13 (3) — Auto-research po 1. zgodzie w `/agents` (maks. 7 dodatkowych WWW), większe pole promptu (+50%) i limit 8000 znaków
+
+- **Auto-research po 1. zgodzie (`AgentRunner::runResearchLoop`, `WebSearchTool::executeLive`, `WebFetchTool::executeLive`, `ResearchReplyGenerator`, `ChatService`, `config/app.php`, `dependencies.php`):** w trybie *Moi Agenci* (`/agents`) pierwsze wyszukiwanie pozostaje w trybie ASK, natomiast po 1. zatwierdzeniu (gdy istnieją już źródła/decyzje WWW) agent może wykonać do **7** dodatkowych operacji `web_search`/`web_fetch` (`research_max_iterations = 8` — 7 wywołań + synteza) z twardą izolacją `tainted = true` (zero narzędzi `Write`/`Destructive`), ochroną SSRF (`PublicWebPageFetcher`) i audytem. W `/chat` bez zmian.
+- **UI promptów (`public/ui/agents.html`, `public/ui/chat/chat-app.js`, `public/ui/chat/chat-prompts.js`, `public/ui/chat.html`):** powiększono pola promptu o 50% (`#chat-input` `60–300 px`, pola zapisanych promptów `112/102 px`) oraz podniesiono limit zapisanego promptu z `2000` do `8000` znaków. Podbito `?v=20261213-research-1`.
+- **Testy i walidacja:** `AgentRunnerTest::testRunResearchLoopExecutesFollowUpWebCallsWithTaintAndCapsAtSeven`, test 8000 zn. w `tests/ui/chat-tools.test.mjs`; `composer lint` 0/251, `PHPUnit` 399/399 (1874 asercje), `composer validate --strict` OK, UI 143/143.
+
+## 2026-12-13 (2) — Prasówka: 5 zapytań `site:` (Polska + BBC/CNN/Fox/ABC) i auto-load zapytań z sugestii
+
+- **Prompt Prasówki (`public/ui/chat/chat-prompts.js`, `public/ui/chat/chat-app.js`, `agents.html`, `chat.html`):** rozbito sekcję `Zapytania WWW:` w domyślnej Prasówce na 5 zapytań z operatorem `site:` (polskie portale, Polska w zachodnich mediach, świat BBC, świat CNN/ABC, świat Fox News) oraz włączono automatyczne ładowanie zapytań do panelu wielozapytaniowego również przy kliknięciu przycisku sugestii (`[data-suggest]`). Podbito `?v=20261213-prasowka-1`.
+- **Testy (`tests/ui/chat-tools.test.mjs`):** dodano test weryfikujący 5 zapytań `site:` w domyślnej Prasówce.
+
 ## 2026-12-13 — FIRE: Moi Agenci (`/agents`) + domyślne pozwolenie na pytanie o WWW (ASK) bez utraty narzędzi agenta
 
 - **Naprawa regresu (`ChatService`, `ChatReplyGenerator`, `AgentRunner`, `public/ui/agents.html`):**

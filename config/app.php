@@ -29,12 +29,13 @@ return [
     'agent' => [
         // Zatwierdzone limity z docs/AGENT-PLAN.md (2026-12-05).
         'max_iterations' => 6,
+        'research_max_iterations' => 8,
         'daily_token_budget' => 200000,
         'daily_write_limit' => 15,
         'approval_timeout_seconds' => 600,
         'cli_lock_file' => dirname(__DIR__).'/var/cache/agent-run.lock',
-        // W zakładce Moi Agenci (/agents) dopuszczamy wyłącznie Claude (Anthropic) i Google (Gemini).
-        'allowed_providers' => ['anthropic', 'google'],
+        // W zakładce Moi Agenci (/agents) dopuszczamy modele Claude (Anthropic), Google (Gemini) i OpenAI (ChatGPT).
+        'allowed_providers' => ['anthropic', 'google', 'openai'],
         // Nazwane zadania uruchamiane przez php bin/agent-run.php <nazwa> (np. z crona).
         'tasks' => [
             'daily_brief' => [

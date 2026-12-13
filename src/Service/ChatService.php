@@ -35,7 +35,7 @@ final readonly class ChatService
         private readonly ?AgentRunner $agentRunner = null,
         private readonly ?\App\Repository\AgentApprovalRepository $agentApprovalRepository = null,
         private readonly ?\App\Repository\AgentAuditRepository $agentAuditRepository = null,
-        private readonly array $agentAllowedProviders = ['anthropic', 'google'],
+        private readonly array $agentAllowedProviders = ['anthropic', 'google', 'openai'],
         private readonly ?\App\Repository\AgentMemoryRepository $agentMemoryRepository = null,
         private readonly ?\App\Repository\AgentBudgetRepository $agentBudgetRepository = null,
     ) {
@@ -217,7 +217,9 @@ final readonly class ChatService
                 $useResearchReply = $evidence['sources'] !== [] || $evidence['decisions'] !== [];
             }
             if ($useResearchReply) {
-                $reply = $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
+                $reply = $this->researchReply instanceof ResearchReplyGenerator
+                    ? $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId, $isAgentChat)
+                    : $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
             } elseif ($this->replyGenerator instanceof ChatReplyGenerator) {
                 $toolContext = new \App\Dto\Agent\ToolContext(userId: $input->userId, chatId: $input->chatId);
                 $reply = $this->replyGenerator->generate(
@@ -306,7 +308,10 @@ final readonly class ChatService
 
         $startNs = (int) hrtime(true);
         try {
-            $reply = $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
+            $isAgentChat = (($chat['mode'] ?? 'chat') === 'agent');
+            $reply = $this->researchReply instanceof ResearchReplyGenerator
+                ? $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId, $isAgentChat)
+                : $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
             $aiMessageId = $this->chatRepository->addMessage($input->chatId, 'assistant', $reply->text, $reply->images, $reply->kind);
             $this->recordUsage($aiMessageId, $apiModel, $reply);
         } catch (\Throwable $e) {
@@ -456,7 +461,7 @@ final readonly class ChatService
             : 'ovh';
 
         if (!in_array($provider, $this->getAgentAllowedProviders(), true)) {
-            throw new ValidationException('W zakładce Moi Agenci dozwolone są wyłącznie modele Claude (Anthropic) i Google (Gemini).');
+            throw new ValidationException('W zakładce Moi Agenci dozwolone są wyłącznie modele Claude (Anthropic), Google (Gemini) i OpenAI (ChatGPT).');
         }
     }
 

@@ -10,8 +10,8 @@
 ---
 
 **Ostatnia aktualizacja:** 2026-12-13
-**Gałąź:** `develop` (poprawka FIRE dla `/agents` + WWW ASK + pełna dokumentacja; przygotowanie do PR `develop` → `master` i wyrównania 4 gałęzi).
-**Ostatnia walidacja (2026-12-13):** `composer lint` 0/251, `PHPUnit` 398/398 (1867 asercji), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 141/141.
+**Gałąź:** `develop` (`a56e358..21a34c1` na `origin/develop` + lokalny commit handoffu/statusu bez `push`; `master` i `origin/master` na `2c8ecd4` po PR #38).
+**Ostatnia walidacja (2026-12-13):** `composer lint` 0/251, `PHPUnit` 399/399 (1874 asercje), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 143/143.
 
 ## Gotowe (w develop)
 
@@ -21,7 +21,7 @@
 - **Czat AI (`/chat`):** OVH, Z.ai (GLM), OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek; retry chwilowych 502/503 w `ProviderTransport`; przycisk `+` (obrazy vision + pliki tekstowe do 12 KB); `HistoryCompactor` (8 ostatnich tur); ślady Langfuse (`LANGFUSE_ENABLED=true`).
 - **Wyszukiwanie WWW (ASK) i wielozapytaniowy research:** MCP `web_search`, listy wyszukiwań (`pool`/jednorazowe), wielozapytaniowe wyszukiwanie z `approve-all` i auto-ładowaniem zapytań z promptu (`7498126`), przekazywanie szczegółów walidacji błędów do UI (`40ee876`), bezpieczny fetcher z przekierowaniami i ekstrakcją `main`/`article`.
 - **Moi Agenci (`/agents`) i narzędzia agenta (Etapy 1–5):**
-  - Izolowana zakładka `/agents` (dostawcy ograniczeni do Claude i Google), domyślnie włączone `AI może prosić o WWW (ASK)` działające **równolegle** ze wszystkimi narzędziami agenta (`allowWebAsk` w `AgentRunner` → `ResearchService::propose`), pasek zasobów z dziennym budżetem `200 000` tokenów, przyciskiem `+50 000` (`/api/agent/budget/add`) i szacunkowym dziennym kosztem USD, zwijane chipy uprawnień (`ResizeObserver`) oraz edytowalne zapisane prompty.
+  - Izolowana zakładka `/agents` (dostawcy: Anthropic Claude, Google Gemini, OpenAI ChatGPT), domyślnie włączone `AI może prosić o WWW (ASK)` działające **równolegle** ze wszystkimi narzędziami agenta (`allowWebAsk` w `AgentRunner` → `ResearchService::propose`), auto-research po 1. zgodzie (`AgentRunner::runResearchLoop`, maks. 7 dodatkowych WWW + synteza, twarde `tainted = true`), powiększone pola promptu (+50%) i limit zapisanych promptów `8000` znaków, pasek zasobów z dziennym budżetem `200 000` tokenów, przyciskiem `+50 000` (`/api/agent/budget/add`) i szacunkowym dziennym kosztem USD, zwijane chipy uprawnień (`ResizeObserver`) oraz edytowalne zapisane prompty.
   - Rejestr narzędzi (`ToolRegistry`, `ToolSchemaValidator`, `AgentRunner`, `max_iterations = 6`, `daily_write_limit = 15`), szyfrowany *Dziennik akcji* (`/api/agent/audit`), karty zgody `Allow/Deny` (`/api/agent/approvals/{id}/decision`).
   - **Todoist:** `todoist_find_tasks` (`Read`) i `todoist_add_task` (`Write` + ASK).
   - **Telegram + CLI pod cron:** `bin/agent-run.php` z blokadą `flock` i zgodami `Allow/Deny` przez Telegram `long-polling`.

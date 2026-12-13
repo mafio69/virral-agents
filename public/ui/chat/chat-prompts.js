@@ -43,9 +43,11 @@ export const DEFAULT_AGENT_PROMPTS = [
             '- Odpowiedź w całości po polsku, zwięźle.',
             '',
             'Zapytania WWW:',
-            '- najważniejsze wiadomości Polska dzisiaj ostatnie 24 godziny wyborcza.pl rp.pl onet.pl wp.pl',
-            '- Poland news latest articles BBC CNN Fox News ABC News world international',
-            '- world breaking news Europe US last 24 hours bbc.com/news/world edition.cnn.com/world abcnews.go.com/International foxnews.com/world',
+            '- najważniejsze wiadomości Polska dzisiaj site:wyborcza.pl OR site:rp.pl OR site:onet.pl OR site:wp.pl',
+            '- Poland news latest site:bbc.com OR site:cnn.com OR site:foxnews.com OR site:abcnews.go.com',
+            '- world breaking news latest site:bbc.com/news',
+            '- world breaking news latest site:cnn.com OR site:abcnews.go.com',
+            '- world breaking news latest site:foxnews.com',
         ].join('\n'),
     },
 ];
@@ -123,7 +125,7 @@ export class SavedPromptsStore {
 
     add(title, text) {
         const cleanTitle = String(title || '').trim().slice(0, 80);
-        const cleanText = String(text || '').trim().slice(0, 2000);
+        const cleanText = String(text || '').trim().slice(0, 8000);
         if (!cleanTitle || !cleanText) {
             return null;
         }
@@ -145,7 +147,7 @@ export class SavedPromptsStore {
 
     update(id, title, text) {
         const cleanTitle = String(title || '').trim().slice(0, 80);
-        const cleanText = String(text || '').trim().slice(0, 2000);
+        const cleanText = String(text || '').trim().slice(0, 8000);
         if (!cleanTitle || !cleanText) {
             return null;
         }
@@ -196,8 +198,8 @@ export function renderSavedPrompts(container, prompts, handlers = {}, dom = docu
 
         const bodyInput = dom.createElement('textarea');
         bodyInput.className = 'saved-prompt-text saved-prompt-textarea';
-        bodyInput.maxLength = 2000;
-        bodyInput.rows = 3;
+        bodyInput.maxLength = 8000;
+        bodyInput.rows = 5;
         bodyInput.value = item.text;
         bodyInput.setAttribute('aria-label', 'Treść promptu');
 

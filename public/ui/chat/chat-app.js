@@ -10,7 +10,7 @@ import { MarkdownRenderer } from './chat-markdown.js?v=20261013-6';
 import { prepareImage, isInlineImage, appendMessageImages } from './chat-images.js?v=20261015-images';
 import { appendMessageUsage } from './chat-usage.js?v=20261027-usage';
 import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgentResources, sumSessionTokens } from './chat-tools.js?v=20261208-my-agents-9';
-import { SavedPromptsStore, renderSavedPrompts, extractSearchQueriesFromPrompt } from './chat-prompts.js?v=20261211-multi-search-1';
+import { SavedPromptsStore, renderSavedPrompts, extractSearchQueriesFromPrompt } from './chat-prompts.js?v=20261213-research-1';
 import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 
 const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
@@ -96,7 +96,7 @@ function setSidebar(open) {
 
 function autosize() {
     input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+    input.style.height = Math.min(input.scrollHeight, 300) + 'px';
 }
 
 function messageNode(message) {
@@ -365,6 +365,7 @@ document.addEventListener('click', event => {
     if (suggestion && !input.disabled) {
         controller.setDraft(suggestion.dataset.suggest);
         autosize();
+        loadPromptSearchQueries(suggestion.dataset.suggest);
         input.focus();
     }
 });
@@ -723,6 +724,23 @@ const promptTitleInput = byId('agent-prompt-title');
 const promptTextInput = byId('agent-prompt-text');
 const promptMsgEl = byId('agent-prompt-msg');
 
+function loadPromptSearchQueries(promptText) {
+    const searchQueries = extractSearchQueriesFromPrompt(promptText);
+    if (searchQueries.length > 0 && researchPanel) {
+        researchPanel.setQueries(searchQueries);
+        const panelEl = byId('search-panel');
+        const toggleEl = byId('search-toggle');
+        if (panelEl && toggleEl) {
+            panelEl.hidden = false;
+            toggleEl.setAttribute('aria-expanded', 'true');
+        }
+        controller.update({
+            notice: `Wczytano ${searchQueries.length} zapytań WWW z promptu — kliknij „Szukaj”, aby uruchomić wyszukiwanie.`,
+            error: '',
+        });
+    }
+}
+
 function syncSavedPromptsUi() {
     const prompts = promptsStore.list();
     if (promptsListEl) {
@@ -731,27 +749,14 @@ function syncSavedPromptsUi() {
                 controller.setDraft(item.text);
                 autosize();
                 promptsDialog?.close();
-                const searchQueries = extractSearchQueriesFromPrompt(item.text);
-                if (searchQueries.length > 0 && researchPanel) {
-                    researchPanel.setQueries(searchQueries);
-                    const panelEl = byId('search-panel');
-                    const toggleEl = byId('search-toggle');
-                    if (panelEl && toggleEl) {
-                        panelEl.hidden = false;
-                        toggleEl.setAttribute('aria-expanded', 'true');
-                    }
-                    controller.update({
-                        notice: `Wczytano ${searchQueries.length} zapytania WWW z promptu — kliknij „Szukaj”, aby uruchomić wyszukiwanie.`,
-                        error: '',
-                    });
-                }
+                loadPromptSearchQueries(item.text);
                 input.focus();
             },
             onSend: async (item) => {
                 promptsDialog?.close();
                 controller.setDraft(item.text);
                 autosize();
-                await controller.send();
+                await sendDraft();
             },
             onSave: (item, nextTitle, nextText) => {
                 const saved = promptsStore.update(item.id, nextTitle, nextText);

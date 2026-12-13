@@ -13,8 +13,11 @@ use App\Infrastructure\AI\AnthropicProvider;
 use App\Infrastructure\AI\GeminiProvider;
 use App\Infrastructure\AI\OpenAiProvider;
 use App\Infrastructure\AI\ProviderTransport;
+use App\Infrastructure\Search\SearchClientInterface;
+use App\Infrastructure\Search\WebPageFetcherInterface;
 use App\Infrastructure\Tools\TodoistFindTasksTool;
 use App\Infrastructure\Tools\ToolRegistry;
+use App\Infrastructure\Tools\WebFetchTool;
 use App\Infrastructure\Tools\WebSearchTool;
 use App\Repository\ChatUsageRepository;
 use App\Service\AgentRunner;
@@ -319,5 +322,114 @@ final class AgentRunnerTest extends TestCase
         self::assertSame('Masz zadanie: Przegląd poranny.', $reply->text);
         self::assertNull($reply->webRequest);
         self::assertSame([['name' => TodoistFindTasksTool::NAME, 'status' => ToolResult::STATUS_OK]], $reply->tools);
+    }
+
+    public function testRunResearchLoopExecutesFollowUpWebCallsWithTaintAndCapsAtSeven(): void
+    {
+        $searchClient = new class () implements SearchClientInterface {
+            public int $calls = 0;
+
+            public function definition(): array
+            {
+                return [];
+            }
+
+            public function search(string $query, int $maxResults): array
+            {
+                $this->calls++;
+                return [
+                    'source' => 'searxng',
+                    'results' => [
+                        ['title' => 'Artykuł z ANSA', 'url' => 'https://example.com/ansa', 'snippet' => 'Skrót artykułu'],
+                    ],
+                ];
+            }
+
+            public function close(): void
+            {
+            }
+        };
+
+        $pageFetcher = new class () implements WebPageFetcherInterface {
+            public int $calls = 0;
+
+            public function fetch(string $url): array
+            {
+                $this->calls++;
+                return [
+                    'url' => $url,
+                    'text' => 'Pełna treść artykułu z Włoch.',
+                    'truncated' => false,
+                ];
+            }
+        };
+
+        $todoist = new TodoistFindTasksTool('tok', new Client(['handler' => HandlerStack::create(new MockHandler([])), 'http_errors' => false]));
+        $registry = new ToolRegistry([
+            new WebSearchTool($searchClient),
+            new WebFetchTool($pageFetcher),
+            $todoist,
+        ]);
+
+        $client = new class () implements AgentToolClientInterface {
+            public int $calls = 0;
+            /** @var list<list<string>> */
+            public array $exposedHistory = [];
+
+            public function generate(array $messages, ?string $model = null): string
+            {
+                return '';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+            {
+                $this->calls++;
+                $this->exposedHistory[] = array_map(static fn (array $d): string => $d['name'], $tools->definitions());
+
+                if ($this->calls === 1) {
+                    return new AgentModelReply(
+                        toolCall: new ToolCall('c1', WebSearchTool::NAME, ['query' => 'ANSA Italia oggi']),
+                        usage: ['prompt_tokens' => 100, 'completion_tokens' => 20],
+                    );
+                }
+
+                if ($this->calls === 2) {
+                    return new AgentModelReply(
+                        toolCall: new ToolCall('c2', WebFetchTool::NAME, ['url' => 'https://example.com/ansa']),
+                        usage: ['prompt_tokens' => 150, 'completion_tokens' => 20],
+                    );
+                }
+
+                return new AgentModelReply(
+                    text: 'Gotowy przegląd prasy z Włoch.',
+                    usage: ['prompt_tokens' => 200, 'completion_tokens' => 50],
+                );
+            }
+        };
+
+        $runner = new AgentRunner($registry, maxIterations: 6, dailyTokenBudget: 200000, researchMaxIterations: 8);
+        $reply = $runner->runResearchLoop(
+            $client,
+            [['role' => 'user', 'content' => 'Przegląd prasy z Włoch']],
+            'test-model',
+            new ToolContext(1, 10),
+        );
+
+        self::assertSame(3, $client->calls);
+        self::assertSame(1, $searchClient->calls);
+        self::assertSame(1, $pageFetcher->calls);
+        // Only ExternalRead tools are exposed in runResearchLoop (never Todoist/Write tools).
+        self::assertSame([WebSearchTool::NAME, WebFetchTool::NAME], $client->exposedHistory[0]);
+        self::assertTrue($reply->tainted);
+        self::assertSame('Gotowy przegląd prasy z Włoch.', $reply->text);
+        self::assertSame([
+            ['name' => WebSearchTool::NAME, 'status' => ToolResult::STATUS_OK],
+            ['name' => WebFetchTool::NAME, 'status' => ToolResult::STATUS_OK],
+        ], $reply->tools);
     }
 }

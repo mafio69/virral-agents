@@ -31,6 +31,11 @@ rozmowie kończy się czytelnym błędem braku konfiguracji.
 | Wyszukiwarka MCP (SearXNG) | `MCP_SEARCH_URL` (np. `https://szukaj.dom/mcp`, domyślnie `http://mcp-search:8000/mcp`), `MCP_AUTH_TOKEN` (Bearer, gdy serwer go wymaga; zdalne endpointy z tokenem wymagają TLS) | wyszukiwanie WWW i badanie źródeł | `docs/MCP-USAGE.md`, `docs/instrukcja-integracji-mcp-search.md` |
 | Poczta SMTP | `MAIL_DSN` | potwierdzenie rejestracji | `docs/KONFIGURACJA.md` |
 | Langfuse (obserwowalność) | **`LANGFUSE_ENABLED=true`** (wymagane), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (domyślnie EU cloud) | ślad każdej tury czatu: tokeny, model, czas, błędy — bez treści rozmów | [niżej](#podłączenie-langfuse), `REPO.md` |
+| Todoist (narzędzia agenta) | `TODOIST_API_KEY` | odczyt (`Read`) i dodawanie zadań (`Write`, ASK) w `/agents` i CLI | `docs/AGENT-PLAN.md` |
+| Telegram (zgody CLI/cron) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | zgody `Allow`/`Deny` dla `bin/agent-run.php` przez wychodzący HTTPS `long-polling` | `docs/AGENT-PLAN.md` |
+| Home Assistant (agent) | `HA_URL`, `HA_TOKEN`, `HA_READ_ENTITIES`, `HA_WRITE_SERVICES`, `HA_WRITE_ENTITIES` | odczyt stanu (`Read`) i sterowanie w białej liście (`Write`, ASK) z twardą blokadą zamków/alarmów/bram | `config/app.php`, `docs/AGENT-PLAN.md` |
+| Kalendarz iCal (agent) | `CALENDAR_ICS_URLS` | odczyt wydarzeń (`Read`) z rozwijaniem `RRULE` | `docs/AGENT-PLAN.md` |
+| Gmail IMAP (agent) | `GMAIL_IMAP_HOST`, `GMAIL_IMAP_PORT`, `GMAIL_IMAP_USER`, `GMAIL_IMAP_PASSWORD` | wyłącznie odczyt (`Read`) + klasyfikacja P1–P4 i tarcza `taint tracking` (wysyłka wyłączona) | `config/app.php`, `docs/AGENT-PLAN.md` |
 
 Klucze szyfrowania (`USER_DATA_KEY`, `DB_HASH`) są wymagane zawsze — `docs/OCHRONA_DANYCH.md`.
 
@@ -90,8 +95,9 @@ wpis w `CHANGELOG.md`, stan w `STATUS.md`, przekazanie w `HANDOFF.md`.
 ## Funkcjonalności
 
 - **Konto i bezpieczeństwo logowania** — rejestracja z obowiązkowym potwierdzeniem e-maila, logowanie z limitem prób (5 nieudanych prób / 15 min osobno na e-mail i IP, obsługa `TRUSTED_PROXIES` za reverse proxy), sesja w cookie HttpOnly (lub Bearer), wylogowanie unieważniające sesję po stronie serwera, reset zapomnianego hasła linkiem e-mail ze strony logowania („Nie pamiętasz hasła?”).
-- **Czat AI** — OVH AI Endpoints, Z.ai (GLM), OpenAI, Anthropic, Google Gemini, OpenRouter i DeepSeek; wybór połączenia i modelu przy nowej rozmowie, analiza obrazów wejściowych (PNG/JPEG/WebP), generowanie obrazów Gemini, ponawianie nieudanej odpowiedzi (`Ponów`), Markdown oczyszczany przez DOMPurify.
-- **Wyszukiwanie WWW (ASK)** — zapytanie do serwera MCP (`web_search`, SearXNG z awaryjnym Perplexity) wyłącznie po jawnej zgodzie użytkownika (`Allow` / `Deny`) dla konkretnego zapytania — zarówno przy ręcznym wyszukiwaniu, jak i gdy o wyszukanie prosi model AI.
+- **Czat AI (`/chat`)** — OVH AI Endpoints, Z.ai (GLM), OpenAI, Anthropic, Google Gemini, OpenRouter i DeepSeek; wybór połączenia i modelu przy nowej rozmowie, analiza obrazów wejściowych (PNG/JPEG/WebP), załączanie plików tekstowych (do 12 KB), generowanie obrazów Gemini, ponawianie nieudanej odpowiedzi (`Ponów`), Markdown oczyszczany przez DOMPurify.
+- **Moi Agenci (`/agents`) i CLI (`bin/agent-run.php`)** — odizolowana zakładka agentów (Anthropic Claude i Google Gemini) z rejestrem narzędzi (Todoist, Home Assistant, Kalendarz iCal, Gmail wyłącznie do odczytu), kartami zgody `Allow`/`Deny` dla akcji `Write`, szyfrowanym *Dziennikiem akcji*, szyfrowaną pamięcią długoterminową, edytowalnymi zapisanymi promptami, tarczą `taint tracking` (blokada `Write`/`Destructive` po wczytaniu niezaufanych treści) oraz paskiem zasobów (dzienny budżet 200 000 tokenów, doładowanie `+50 000`, szacunkowy koszt USD). Zadania bez przeglądarki uruchamia `bin/agent-run.php` z blokadą `flock` i zgodami w Telegramie.
+- **Wyszukiwanie WWW (ASK) i wielozapytaniowy research** — zapytanie (lub wiele zapytań naraz z `approve-all` i auto-ładowaniem z promptu) do serwera MCP (`web_search`, SearXNG z awaryjnym Perplexity) wyłącznie po jawnej zgodzie użytkownika (`Allow` / `Deny`).
 - **Badanie źródeł** — wybór wyników checkboxami w oknie źródeł (do 20 stron), pobranie zaznaczonych stron jednym kliknięciem **„Kontynuuj”** przez bezpieczny fetcher (publiczne IPv4, ochrona SSRF, maks. 3 przekierowania, bez cookies i JS) i opracowanie ich treści przez model (`/continue`). Każda wymiana zdań ma własne, izolowane badanie — po wygenerowaniu odpowiedzi stan źródeł jest automatycznie czyszczony dla kolejnego pytania, a użytkownik może też wyczyścić wyniki ręcznie (**„Wyczyść wyniki”** w panelu bocznym lub **„Usuń wszystkie”** w oknie wyników).
 - **Ochrona danych** — szyfrowanie treści wiadomości, tytułów, obrazów, stanu badania, e-maili i zadań (XChaCha20-Poly1305 z powiązaniem kontekstu rekordu i właściciela), HMAC e-maili i IP, hashe tokenów sesji.
 - **Przyjazna obsługa błędów i diagnostyka** — użytkownik zawsze otrzymuje czytelny komunikat po polsku bez wycieku szczegółów technicznych, natomiast pełny kontekst diagnostyczny (`plik:linia`, kody błędów, SQLSTATE) trafia do logów (`Mariusz\Logger\DualLogger`).
@@ -122,7 +128,7 @@ Pełna lista nazw i procedury: `docs/KONFIGURACJA.md`, `docs/AI_PROVIDERS.md`, `
 ./dev-start.sh --dry-run      # tylko podgląd komend
 ```
 
-- Aplikacja: `http://localhost:8181` (start), `http://localhost:8181/chat` (czat).
+- Aplikacja: `http://localhost:8181` (start), `http://localhost:8181/chat` (czat), `http://localhost:8181/agents` (Moi Agenci) — port konfigurowany przez `APP_PORT` (np. `8585` w lokalnym dev).
 - Poczta: zawsze przez `MAIL_DSN`; w dev testowe wiadomości (link potwierdzający konto) odbiera zewnętrzny `mail-trap.dom`.
 - Migracje wykonuje `bin/migrate.php` przed startem PHP-FPM (`docker/start-app.sh`); błąd blokuje start.
 - `/test-api` (panel testowy) istnieje wyłącznie przy `APP_ENV=dev`.
@@ -147,13 +153,20 @@ Wszystkie pod `/api`. Trasy oznaczone 🔒 wymagają sesji.
 | POST 🔒 | `/chats/{id}/messages` | Wiadomość i odpowiedź AI (opcjonalnie wyszukanie lub tryb badania) |
 | POST 🔒 | `/chats/{id}/messages/{messageId}/retry` | Ponowienie odpowiedzi na ostatnią wiadomość bez odpowiedzi |
 | POST 🔒 | `/chats/{id}/messages/{messageId}/continue` | Kontynuacja odpowiedzi na pytanie po decyzji o źródłach WWW |
+| POST 🔒 | `/agent/approvals/{id}/decision` | Decyzja `Allow`/`Deny` dla oczekującej akcji narzędzia agenta |
+| GET 🔒 | `/agent/audit` | Szyfrowany *Dziennik akcji* agenta |
+| GET 🔒 | `/agent/resources` | Stan zasobów agenta (tokeny, limit `Write`, szacowany koszt USD, uprawnienia) |
+| POST 🔒 | `/agent/budget/add` | Jednorazowe zwiększenie dziennego limitu tokenów użytkownika (`+50 000`) |
+| GET/POST/PUT/DELETE 🔒 | `/agent/memory` (`/agent/memory/{id}`) | Szyfrowana pamięć długoterminowa agenta |
 | GET 🔒 | `/search/status` | Diagnostyka połączenia MCP (bez wyszukiwania) |
 | GET 🔒 | `/research` | Stan koszyka źródeł rozmowy |
 | DELETE 🔒 | `/research` | Wyczyszczenie wyników i wybranych źródeł rozmowy |
 | POST 🔒 | `/research/actions` | Propozycja operacji WWW (wyszukanie/fetch) |
 | POST 🔒 | `/research/decisions` | Decyzja Allow/Deny dla propozycji |
-| PUT 🔒 | `/research/sources` | Wybór źródeł |
+| PUT 🔒 | `/research/sources` | Wybór źródeł i operacje na listach wyszukiwań |
 | POST 🔒 | `/research/prepare` | Zakolejkowanie decyzji fetch dla wybranych, jeszcze niepobranych źródeł |
+| POST 🔒 | `/research/new-chat` | Przeniesienie wybranych źródeł i pobranych stron do szkicu nowej rozmowy |
+| GET/POST/PUT/DELETE 🔒 (admin) | `/ai-providers`, `/ai-models` | Zarządzanie dostawcami i modelami AI (tylko rola `admin`) |
 | GET | `/ai-connections` | Dostępne połączenia AI |
 | GET | `/ai-models?connection=…` | Modele połączenia |
 

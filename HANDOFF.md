@@ -9,17 +9,20 @@
 
 ---
 
-## 2026-12-06 — Przerwa w trakcie testu manualnego Etapu 1 (`#69-547`)
+## 2026-12-12 — Przerwa (Płomyk) przed wyrównaniem 2× `master` i 2× `develop`
 
-- **Gałąź / stan:** `feat/agent-slice-1-todoist-read` (zacommitowane lokalnie: Etap 1 `172f94a` + poprawki `bin/restoreDevPass.sh` i `bin/restore-dev-user.php` + handoff/status; **bez push i bez scalania**). Aplikacja dev działa lokalnie na `http://localhost:8585` (`./dev-start.sh`, `.env` z Latitude).
+- **Gałąź / stan:** `develop` (zaktualizowane `AGENTS.md`, `README.md`, `STATUS.md`, `HANDOFF.md` zacommitowane lokalnie; **bez push i bez scalania**).
 - **Zrobione w tej sesji:**
-  - Pełny pion **Etapu 1 (`#69-547`)**: `ToolRisk`/`ToolRegistry`/`ToolSchemaValidator` + refaktor `WebTools` (bez zmiany ASK) + `TodoistFindTasksTool` + neutralny `AgentToolClientInterface::generateWithToolCalls()` u wszystkich 7 klientów AI + `AgentRunner` (limit 6 iteracji, dzienny budżet 150 000 tokenów w SQLite) + chip narzędzia w UI (`public/ui/chat/chat-tools.js`).
-  - Naprawiono `bin/restoreDevPass.sh` (usunięto `sudo`, dodano wykrywanie rootless Docker `0:0` / rootful `1000:1000` z `-u`) oraz `bin/restore-dev-user.php` (usunięto przypadkowe ` ./` przed `<?php` w linii 1).
-  - Pełna walidacja zielona: `composer lint` 0/218, `PHPUnit` 351/351 (1582 asercje), `composer validate --strict` OK, testy UI (`Node 24`) 127/127.
-- **Otwarte — od czego zacząć po przerwie:**
-  1. **Naprawić uprawnienia do `var/logs/` (znaleziona przyczyna zablokowanego `#send-button` na `http://localhost:8585/chat`!):** `GET /api/chats` zwraca `HTTP 200` z PHP Warningiem przed JSON-em: `Warning: file_put_contents(/var/www/var/logs/2026/12/2026-12-06.log): Failed to open stream: Permission denied` — co psuje parsowanie JSON i zostawia `state.authenticated = null` w UI. Naprawić właściciela/uprawnienia `var/logs/` pod rootless Docker (`APP_UID=0:0`) i sprawdzić `display_errors=Off` w PHP-FPM.
-  2. Dokończyć test na żywo Etapu 1 w `/chat` (z `TODOIST_API_KEY` w `.env`: *„Jakie mam zadania na dziś w Todoist?”* → odpowiedź z zadaniami + chip `Użyto narzędzia: todoist_find_tasks`) i dopiero wtedy oznaczyć `#69-547` jako `done` w MCP `devbrain` (obecnie `[CLAIMED]`).
-  3. Po odbiorze Etapu 1 — wystartować **Etap 2 (`#69-548`, `feat/agent-slice-2-todoist-write-audit`)**.
-- **Stałe pozwolenia i pułapki:**
-  - Mariusz potwierdził stałe pozwolenie na: pełne testy przed commitem, samodzielny lokalny `commit` po zielonych testach, uruchamianie `./dev-start.sh` oraz `docker compose logs`.
-  - Rootless Docker: `APP_UID=0 APP_GID=0` przy `docker compose run`; testy UI w `node:24-alpine` wymagają `bash`.
+  - Uruchomiono środowisko lokalne dev przez `./dev-start.sh` (`http://localhost:8585`).
+  - Zapisano nowe stałe zasady w `AGENTS.md`: (1) start lokalnego środowiska dev jako pierwsze działanie na repozytorium, (2) brak pytania o zgodę na `git fetch`, `git pull`, `git log`, `git diff`.
+  - Sprawdzono stan gałęzi po `git fetch origin`: `develop` / `origin/develop` było na `40ee876` (2 commity ponad PR #37: `7498126`, `40ee876`), `origin/master` na `9559230` (PR #37), lokalny `master` na `cc29a78` (46 commitów w tyle).
+  - Przeszła walidacja PHP w kontenerze `app` (PHP 8.4): `composer lint` 0/251, `PHPUnit` **396/396 (1857 asercji)**, `composer validate --strict --no-check-publish` OK.
+  - Zaktualizowano `README.md`, `STATUS.md` i `HANDOFF.md` pod bieżący stan aplikacji (zakładka `/agents`, narzędzia agenta, multi-query web search).
+- **Nie zrobione — od czego zacząć w kolejnej sesji:**
+  1. Uruchomić `./dev-start.sh` (pierwsze działanie na repo wg `AGENTS.md`).
+  2. Dokończyć testy UI w kontenerze: `docker run --rm -v "$PWD:/app" -w /app node:24-alpine sh bin/test-ui.sh` (na hoście brak `node`, a PHP 8.5 na hoście nie ma `dom`/`xmlwriter`).
+  3. Uzupełnić pełną aktualizację `REPO.md` (jak działają mechanizmy `/agents`, narzędzia, taint tracking, pamięć, budżet, multi-query search) i `CHANGELOG.md` (historia commitów z 2026-12-07–2026-12-11).
+  4. Zacommitować zmiany na `develop`, po zgodzie Mariusza zrobić `git push origin develop`, otworzyć PR `develop` → `master` (uwaga: merge do `master` po zielonym CI odpala autodeploy) i wyrównać wszystkie 4 gałęzie (`master`, `origin/master`, `develop`, `origin/develop`) na dokładnie ten sam `commit`.
+- **Stałe pozwolenia / środowisko:**
+  - `git fetch`, `git pull`, `git log`, `git diff` — bez pytania (`AGENTS.md`).
+  - Testy PHP uruchamiać w kontenerze `app` (`docker compose exec -T app ...`), testy UI w `node:24-alpine`.

@@ -4,6 +4,7 @@ Ten plik obowiązuje każdego agenta AI uruchomionego lokalnie lub zdalnie, w ty
 
 ## 1. Tryb pracy
 
+- Pierwszym działaniem na repozytorium jest skuteczne i bezbłędne uruchomienie lokalnego środowiska developerskiego (przez skrypt startowy `.sh` dla dev, np. `./dev-start.sh`, lub `docker compose`), zanim przejdziesz do dalszych prac.
 - Odpowiadaj i pytaj użytkownika po polsku, o ile użytkownik wyraźnie nie poprosi o inny język.
 - Stosuj zasadę najmniejszych uprawnień. Nie proś o dostęp, którego nie potrzebujesz do bieżącego zadania.
 - Nie uruchamiaj trybu automatycznego zatwierdzania uprawnień (`--auto`, auto-approve ani odpowiednika).
@@ -44,7 +45,7 @@ Jeżeli zadanie wymaga sekretu, zatrzymaj się i poproś użytkownika o wykonani
 
 ## 4. Bash i polecenia systemowe
 <!-- aiwg:ignore instruction-injection -->
-- Każde polecenie Bash wymaga uprzedniej zgody użytkownika. Nie zakładaj zgody na kolejne polecenia na podstawie wcześniejszej zgody.
+- Każde polecenie Bash wymaga uprzedniej zgody użytkownika. Nie zakładaj zgody na kolejne polecenia na podstawie wcześniejszej zgody. Wyjątek: polecenia `git fetch`, `git pull`, `git log` oraz `git diff` można uruchamiać bez pytania o zgodę.
 - Przed prośbą o zgodę podaj pełne polecenie, jego cel, katalog wykonania oraz wpływ na pliki, sieć i system.
 - Nie używaj `sudo`, `su`, `pkexec`, `doas`, `docker exec`, `kubectl exec`, SSH, SCP, RSYNC, montowania dysków ani poleceń zdalnych bez osobnej, jednoznacznej zgody użytkownika.
 - Nie instaluj, nie usuwaj i nie aktualizuj pakietów, zależności, kontenerów, obrazów, rozszerzeń ani narzędzi bez zgody użytkownika.
@@ -65,7 +66,7 @@ Jeżeli zadanie wymaga sekretu, zatrzymaj się i poproś użytkownika o wykonani
 - Przed zmianą kodu lub konfiguracji pokaż plan zmian i poczekaj na zgodę, gdy zmiana jest większa niż pojedyncza, oczywista poprawka.
 - Nie zmieniaj plików ukrytych, `.git/**`, katalogów zależności (`vendor`, `node_modules`) ani plików sekretów.
 - Po zmianie uruchamiaj wyłącznie testy lub walidację potrzebną do bieżącego zadania i tylko po zgodzie na Bash.
-- Nie przeglądaj historii Git, nie uruchamiaj `git log`, `git show`, `git restore` ani `git blame` „na wszelki wypadek”. Najpierw zapytaj, czy użytkownik chce takiego sprawdzenia.
+- Nie uruchamiaj `git show`, `git restore` ani `git blame` „na wszelki wypadek” — najpierw zapytaj użytkownika (wyjątek bez pytania: `git fetch`, `git pull`, `git log`, `git diff`).
 - Ogranicz liczbę poleceń i odczytów do minimum. Nie wykonuj szerokich skanów, gdy wystarczy jedno precyzyjne pytanie.
 
 ## 7. Bash — katalog i komendy rozpoznawcze

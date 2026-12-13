@@ -117,7 +117,8 @@ final readonly class AgentRunner
     }
 
     /**
-     * Full interactive agent loop supporting Read (Auto) and Write/Destructive (pause for Allow/Deny).
+     * Full interactive agent loop supporting Read (Auto), Write/Destructive (pause for Allow/Deny),
+     * and optionally ExternalRead (web_search/web_fetch ASK requests).
      *
      * @param list<array<string, mixed>> $messages
      */
@@ -126,8 +127,11 @@ final readonly class AgentRunner
         array $messages,
         string $model,
         ToolContext $context,
+        bool $allowWebAsk = false,
     ): AiReply {
-        $interactiveRegistry = $this->registry->onlyRisk(ToolRisk::Read, ToolRisk::Write, ToolRisk::Destructive);
+        $interactiveRegistry = $allowWebAsk
+            ? $this->registry->onlyRisk(ToolRisk::Read, ToolRisk::ExternalRead, ToolRisk::Write, ToolRisk::Destructive)
+            : $this->registry->onlyRisk(ToolRisk::Read, ToolRisk::Write, ToolRisk::Destructive);
 
         return $this->executeLoop(
             client: $client,
@@ -380,6 +384,19 @@ final readonly class AgentRunner
             }
 
             $tool = $activeTools->get($call->name);
+            if ($tool->risk() === ToolRisk::ExternalRead) {
+                $rawResult = $tool->execute($call->arguments, $context);
+
+                return new AiReply(
+                    'AI prosi o zgodę na operację WWW — panel źródeł.',
+                    usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                    webRequest: $rawResult->output,
+                    kind: 'approval_request',
+                    tools: $toolEvents,
+                    tainted: $tainted,
+                );
+            }
+
             if ($tool instanceof \App\Infrastructure\Tools\HomeAssistantCallServiceTool) {
                 $preflight = $tool->preflightCheck($call->arguments);
                 if (!$preflight['allowed']) {

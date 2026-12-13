@@ -30,12 +30,13 @@ final readonly class ChatReplyGenerator implements ChatReplyGeneratorInterface
         SearchOptions $search,
         ?ToolContext $toolContext = null,
         bool $enableAgentTools = true,
+        bool $allowWebAsk = false,
     ): AiReply {
         if ($search->engine === 'off') {
-            if ($enableAgentTools && $this->agentRunner !== null && $this->agentRunner->hasInteractiveTools() && $client instanceof AgentToolClientInterface) {
+            if ($enableAgentTools && $this->agentRunner !== null && ($this->agentRunner->hasInteractiveTools() || $allowWebAsk) && $client instanceof AgentToolClientInterface) {
                 $context = $toolContext ?? new ToolContext(userId: 0);
 
-                return $this->agentRunner->run($client, $messages, $model, $context);
+                return $this->agentRunner->run($client, $messages, $model, $context, $allowWebAsk);
             }
             return $this->reply($client, $messages, $model);
         }

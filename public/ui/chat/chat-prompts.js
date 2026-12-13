@@ -13,10 +13,79 @@ export const DEFAULT_AGENT_PROMPTS = [
     },
     {
         id: 'default-news-brief',
-        title: 'Przegląd wiadomości (Polska + Europa + Świat)',
-        text: 'Sprawdź najnowsze wiadomości z kraju, Europy, świata zachodniego i reszty świata. Podziel przegląd na działy i dla każdego działu przygotuj co najmniej jeden obrazek.',
+        title: 'Prasówka (Polska + Świat zachodni)',
+        text: [
+            'Przygotuj poranny przegląd wiadomości po polsku.',
+            '',
+            'Źródła polskie: Gazeta Wyborcza, Rzeczpospolita, Onet, WP.pl.',
+            'Źródła zagraniczne: CNN, BBC, Fox News, ABC News.',
+            '',
+            'Zadanie:',
+            '1. Znajdź najważniejsze wiadomości z ostatnich 24 godzin (lub od poprzedniego przeglądu).',
+            '2. Znajdź artykuły zagranicznych mediów dotyczące Polski.',
+            '3. Wybierz tylko istotne zmiany. Pomiń powtórzenia i wiadomości, które już były w poprzednich przeglądach.',
+            '',
+            'Format (użyj tylko sekcji, które mają treść):',
+            '- Najważniejsze w Polsce',
+            '- Polska w mediach zagranicznych',
+            '- Świat',
+            '',
+            'Dla każdego punktu podaj:',
+            '- co się zmieniło,',
+            '- dlaczego jest to istotne,',
+            '- link do konkretnego artykułu (nie wymyślaj adresów URL).',
+            '',
+            'Zasady:',
+            '- Łącz relacje o tym samym wydarzeniu z różnych źródeł.',
+            '- Jeśli któregoś źródła nie da się sprawdzić, zaznacz, że pokrycie jest niepełne.',
+            '- Jeśli nie pojawiło się nic istotnie nowego, napisz jedno krótkie zdanie, że nic się nie zmieniło, i nie rozwijaj raportu.',
+            '- Uwaga na strony główne serwisów zagranicznych (często puste dla botów): korzystaj wyłącznie z konkretnych artykułów i głębszych działów (np. /world, /news/world, /international).',
+            '- Odpowiedź w całości po polsku, zwięźle.',
+            '',
+            'Zapytania WWW:',
+            '- najważniejsze wiadomości Polska dzisiaj ostatnie 24 godziny wyborcza.pl rp.pl onet.pl wp.pl',
+            '- Poland news latest articles BBC CNN Fox News ABC News world international',
+            '- world breaking news Europe US last 24 hours bbc.com/news/world edition.cnn.com/world abcnews.go.com/International foxnews.com/world',
+        ].join('\n'),
     },
 ];
+
+export function extractSearchQueriesFromPrompt(text, maxQueries = 5) {
+    const raw = String(text || '');
+    const lines = raw.split(/\r?\n/);
+    const queries = [];
+    let inSection = false;
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (!inSection) {
+            if (/^zapytania\s+www\s*:/i.test(trimmed)) {
+                inSection = true;
+            }
+            continue;
+        }
+        if (trimmed === '') {
+            if (queries.length > 0) {
+                break;
+            }
+            continue;
+        }
+        const match = trimmed.match(/^(?:[-•*]|\d+[.)])\s+(.+)$/);
+        if (!match) {
+            if (queries.length > 0) {
+                break;
+            }
+            continue;
+        }
+        const query = match[1].trim();
+        if (query !== '' && !queries.includes(query)) {
+            queries.push(query);
+            if (queries.length >= maxQueries) {
+                break;
+            }
+        }
+    }
+    return queries;
+}
 
 export class SavedPromptsStore {
     constructor(storage = null) {

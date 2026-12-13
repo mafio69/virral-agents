@@ -35,7 +35,7 @@ final readonly class ChatService
         private readonly ?AgentRunner $agentRunner = null,
         private readonly ?\App\Repository\AgentApprovalRepository $agentApprovalRepository = null,
         private readonly ?\App\Repository\AgentAuditRepository $agentAuditRepository = null,
-        private readonly array $agentAllowedProviders = ['anthropic', 'google'],
+        private readonly array $agentAllowedProviders = ['anthropic', 'google', 'openai'],
         private readonly ?\App\Repository\AgentMemoryRepository $agentMemoryRepository = null,
         private readonly ?\App\Repository\AgentBudgetRepository $agentBudgetRepository = null,
     ) {
@@ -461,7 +461,7 @@ final readonly class ChatService
             : 'ovh';
 
         if (!in_array($provider, $this->getAgentAllowedProviders(), true)) {
-            throw new ValidationException('W zakładce Moi Agenci dozwolone są wyłącznie modele Claude (Anthropic) i Google (Gemini).');
+            throw new ValidationException('W zakładce Moi Agenci dozwolone są wyłącznie modele Claude (Anthropic), Google (Gemini) i OpenAI (ChatGPT).');
         }
     }
 

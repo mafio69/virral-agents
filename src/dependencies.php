@@ -194,7 +194,7 @@ return function (ContainerBuilder $containerBuilder) {
                 agentAuditRepository: $c->get(\App\Repository\AgentAuditRepository::class),
                 agentAllowedProviders: is_array($c->get('settings')['agent']['allowed_providers'] ?? null)
                     ? array_values($c->get('settings')['agent']['allowed_providers'])
-                    : ['anthropic', 'google'],
+                    : ['anthropic', 'google', 'openai'],
                 agentMemoryRepository: $c->get(\App\Repository\AgentMemoryRepository::class),
                 agentBudgetRepository: $c->get(\App\Repository\AgentBudgetRepository::class),
             );

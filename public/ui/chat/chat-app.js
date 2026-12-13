@@ -756,7 +756,7 @@ function syncSavedPromptsUi() {
                 promptsDialog?.close();
                 controller.setDraft(item.text);
                 autosize();
-                await controller.send();
+                await sendDraft();
             },
             onSave: (item, nextTitle, nextText) => {
                 const saved = promptsStore.update(item.id, nextTitle, nextText);

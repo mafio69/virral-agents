@@ -404,3 +404,11 @@ test('default Prasówka prompt extracts 5 targeted site: queries including BBC, 
     assert.ok(joined.includes('site:foxnews.com'));
     assert.ok(joined.includes('site:abcnews.go.com'));
 });
+
+test('SavedPromptsStore allows long prompts up to 8000 characters without truncating at 2000', () => {
+    const store = new SavedPromptsStore({ getItem: () => null, setItem: () => {} });
+    const longPrompt = 'A'.repeat(4200);
+    const saved = store.add('Długi prompt redakcyjny', longPrompt);
+    assert.ok(saved);
+    assert.equal(saved.text.length, 4200);
+});

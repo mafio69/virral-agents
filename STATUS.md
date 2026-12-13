@@ -10,8 +10,8 @@
 ---
 
 **Ostatnia aktualizacja:** 2026-12-13
-**Gałąź:** `develop` (poprawka FIRE dla `/agents` + WWW ASK + pełna dokumentacja; przygotowanie do PR `develop` → `master` i wyrównania 4 gałęzi).
-**Ostatnia walidacja (2026-12-13):** `composer lint` 0/251, `PHPUnit` 398/398 (1867 asercji), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 141/141.
+**Gałąź:** `develop` (lokalne commity ponad `2c8ecd4`: Prasówka `site:`, fix `onSend`, auto-research 7+1 w `/agents`, +50% pole promptu i limit 8000 zn.; bez `push`).
+**Ostatnia walidacja (2026-12-13):** `composer lint` 0/251, `PHPUnit` 399/399 (1874 asercje), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 143/143.
 
 ## Gotowe (w develop)
 

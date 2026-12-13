@@ -10,13 +10,21 @@ use App\Dto\Agent\ToolRisk;
 use App\Dto\Chat\SearchQuery;
 use App\Dto\Chat\SearchQueryBuilder;
 use App\Exception\ValidationException;
+use App\Infrastructure\Search\SearchClientInterface;
+use App\Infrastructure\Search\SearchException;
 
 /**
- * Web search tool definition (ASK flow: always ExternalRead, never executes WWW directly).
+ * Web search tool definition (ASK flow by default: execute() never hits the network;
+ * executeLive() is only invoked by AgentRunner::runResearchLoop() after initial user approval).
  */
 final readonly class WebSearchTool implements AgentToolInterface
 {
     public const NAME = 'web_search';
+
+    public function __construct(
+        private ?SearchClientInterface $searchClient = null,
+    ) {
+    }
 
     public function name(): string
     {
@@ -83,5 +91,68 @@ final readonly class WebSearchTool implements AgentToolInterface
             isUntrusted: true,
             status: ToolResult::STATUS_PENDING_APPROVAL,
         );
+    }
+
+    /**
+     * Executes a live MCP web search strictly inside an already user-approved agent research loop.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function executeLive(array $arguments): ToolResult
+    {
+        if ($this->searchClient === null) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: ['error' => 'missing_configuration'],
+                isUntrusted: true,
+                status: ToolResult::STATUS_ERROR,
+            );
+        }
+
+        try {
+            $query = SearchQuery::fromArray($arguments);
+            if ($query->query === '') {
+                return new ToolResult(
+                    callId: '',
+                    name: self::NAME,
+                    output: ['error' => 'empty_query'],
+                    isUntrusted: true,
+                    status: ToolResult::STATUS_ERROR,
+                );
+            }
+            $composed = SearchQueryBuilder::build($query);
+            $result = $this->searchClient->search($composed, 8);
+
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: [
+                    'query' => $composed,
+                    'source' => $result['source'] ?? null,
+                    'results' => $result['results'] ?? [],
+                ],
+                isUntrusted: true,
+                status: ToolResult::STATUS_OK,
+            );
+        } catch (ValidationException $e) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: ['error' => 'validation', 'message' => $e->getMessage()],
+                isUntrusted: true,
+                status: ToolResult::STATUS_ERROR,
+            );
+        } catch (SearchException $e) {
+            return new ToolResult(
+                callId: '',
+                name: self::NAME,
+                output: ['error' => $e->reason, 'stage' => $e->stage],
+                isUntrusted: true,
+                status: ToolResult::STATUS_ERROR,
+            );
+        } finally {
+            $this->searchClient->close();
+        }
     }
 }

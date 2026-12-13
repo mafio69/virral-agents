@@ -125,7 +125,7 @@ export class SavedPromptsStore {
 
     add(title, text) {
         const cleanTitle = String(title || '').trim().slice(0, 80);
-        const cleanText = String(text || '').trim().slice(0, 2000);
+        const cleanText = String(text || '').trim().slice(0, 8000);
         if (!cleanTitle || !cleanText) {
             return null;
         }
@@ -147,7 +147,7 @@ export class SavedPromptsStore {
 
     update(id, title, text) {
         const cleanTitle = String(title || '').trim().slice(0, 80);
-        const cleanText = String(text || '').trim().slice(0, 2000);
+        const cleanText = String(text || '').trim().slice(0, 8000);
         if (!cleanTitle || !cleanText) {
             return null;
         }
@@ -198,8 +198,8 @@ export function renderSavedPrompts(container, prompts, handlers = {}, dom = docu
 
         const bodyInput = dom.createElement('textarea');
         bodyInput.className = 'saved-prompt-text saved-prompt-textarea';
-        bodyInput.maxLength = 2000;
-        bodyInput.rows = 3;
+        bodyInput.maxLength = 8000;
+        bodyInput.rows = 5;
         bodyInput.value = item.text;
         bodyInput.setAttribute('aria-label', 'Treść promptu');
 

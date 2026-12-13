@@ -29,6 +29,7 @@ return [
     'agent' => [
         // Zatwierdzone limity z docs/AGENT-PLAN.md (2026-12-05).
         'max_iterations' => 6,
+        'research_max_iterations' => 8,
         'daily_token_budget' => 200000,
         'daily_write_limit' => 15,
         'approval_timeout_seconds' => 600,

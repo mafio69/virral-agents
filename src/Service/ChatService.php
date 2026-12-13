@@ -217,7 +217,9 @@ final readonly class ChatService
                 $useResearchReply = $evidence['sources'] !== [] || $evidence['decisions'] !== [];
             }
             if ($useResearchReply) {
-                $reply = $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
+                $reply = $this->researchReply instanceof ResearchReplyGenerator
+                    ? $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId, $isAgentChat)
+                    : $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
             } elseif ($this->replyGenerator instanceof ChatReplyGenerator) {
                 $toolContext = new \App\Dto\Agent\ToolContext(userId: $input->userId, chatId: $input->chatId);
                 $reply = $this->replyGenerator->generate(
@@ -306,7 +308,10 @@ final readonly class ChatService
 
         $startNs = (int) hrtime(true);
         try {
-            $reply = $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
+            $isAgentChat = (($chat['mode'] ?? 'chat') === 'agent');
+            $reply = $this->researchReply instanceof ResearchReplyGenerator
+                ? $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId, $isAgentChat)
+                : $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
             $aiMessageId = $this->chatRepository->addMessage($input->chatId, 'assistant', $reply->text, $reply->images, $reply->kind);
             $this->recordUsage($aiMessageId, $apiModel, $reply);
         } catch (\Throwable $e) {

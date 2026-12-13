@@ -16,7 +16,7 @@
 | Cel | Polecenie | Istotna uwaga |
 |---|---|---|
 | Instalacja | `composer install` | PHP ^8.4 z `pdo_sqlite`, `sodium`; lokalnie bywa 8.5, CI używa 8.4 |
-| Development | `./dev-start.sh` | Compose, `APP_ENV=dev`, poczta przez `MAIL_DSN` (zewnętrzny `mail-trap.dom`), aplikacja `http://localhost:8181`; Docker przez sudo |
+| Development | `./dev-start.sh` | Compose, `APP_ENV=dev`, poczta przez `MAIL_DSN` (zewnętrzny `mail-trap.dom`), uruchamia też wyszukiwarkę przez `SEARCH_COMPOSE_FILE_DEV` / `COMPOSE_FILE_PATH` z `.env`; rootless Docker automatycznie ustawia `APP_UID=0:0`; Nginx binduje domyślnie `127.0.0.1:${APP_PORT:-8181}` |
 | Produkcja (lokalnie) | `./prod-start.sh` | wymusza `APP_ENV=prod`; `--dry-run` tylko wypisuje komendy |
 | Autodeploy (prod) | `.github/workflows/deploy.yml` → `bin/deploy-prod.sh` | po zielonym `Tests` na `master`, przez Tailscale OAuth (`tag:ci`) + SSH: `git pull --ff-only`, warunkowy `composer install`, `docker compose up -d --force-recreate`, healthcheck HTTP 200; szczegóły `docs/DEPLOY.md` |
 | Migracje | automatycznie w `docker/start-app.sh` (`php bin/migrate.php`) | błąd migracji blokuje start FPM; poza Compose operator uruchamia migrator ręcznie |
@@ -92,12 +92,37 @@ Infrastructure: AI providers (OVH, Z.ai, OpenAI, Anthropic, Gemini), McpSearchCl
   - filtry wyszukiwania: token 1–64 znaki, maks. 10 `must_have` + 10 `exclude` (przed deduplikacją), fraza ≤ 100 znaków, maks. 5 domen, złożone zapytanie ≤ 1000 B (`SearchQuery`);
   - fetch: 1 MiB / 16 000 znaków na stronę; badanie: 20 źródeł, 100 000 znaków kontekstu, 80 zapamiętanych wykluczeń;
   - kompakt historii: `context_recent_turns` = 8 pełnych tur (config/DI), starsze wiadomości użytkownika cięte do 300 znaków (`HistoryCompactor`);
-  - AI: OVH `ovh_ai.timeout` 120 s (`config/app.php`), katalog modeli 30 s.
+  - AI: OVH `ovh_ai.timeout` 300 s (`config/app.php`), katalog modeli 30 s; `ProviderTransport` ponawia chwilowe HTTP `502`/`503`.
+  - Agent (`/agents` i CLI): `max_iterations` = 6, `daily_token_budget` = 200 000 (+ doładowanie `+50 000` per użytkownik przez `/api/agent/budget/add`), `daily_write_limit` = 15, `approval_timeout_seconds` = 600 (`config/app.php`).
+  - PHP-FPM: `php_admin_flag[display_errors] = off` i `log_errors = on` w `docker/php-fpm-env.conf`, aby ostrzeżenia PHP nie psuły odpowiedzi JSON.
 - **Dane runtime:** `var/database/app.sqlite`, `var/logs/` — poza Git, przetrwają restart kontenera (bind mount katalogu repo).
 - **Języki:** rozmowa/dokumentacja projektowa po polsku; nazwy w kodzie po angielsku; komunikaty UI obecnie po polsku bezpośrednio w JS/HTML (brak warstwy i18n).
 - **Zależności infrastrukturalne:** Docker + Compose, zewnętrzna sieć Docker `ai` z kontenerem `mcp-search`, SMTP z `MAIL_DSN` (w dev zewnętrzny `mail-trap.dom`), dostęp HTTPS do API dostawców AI.
 
 ## Aktualizacja
+
+### Moi Agenci (`/agents`), rejestr narzędzi i pętla `AgentRunner`
+
+- Zakładka `/agents` (`public/ui/agents.html`) jest odizolowana od `/chat` i ogranicza wybór dostawców do listy `agent.allowed_providers` (`anthropic`, `google`). Zawiera pasek zasobów (`/api/agent/resources`: zużycie tokenów z dziennego budżetu 200 000, przycisk `+50 000` na `/api/agent/budget/add`, limit akcji `Write` 15/dobę, szacowany dzienny koszt USD), zwijane chipy uprawnień (`ResizeObserver`), edytowalne zapisane prompty oraz szyfrowany *Dziennik akcji* (`/api/agent/audit`).
+- `ToolRegistry` rejestruje wyłącznie skonfigurowane narzędzia (`WebSearchTool`, `WebFetchTool`, `TodoistFindTasksTool`, `TodoistAddTaskTool`, `HomeAssistantGetStateTool`, `HomeAssistantCallServiceTool`, `CalendarListEventsTool`, `MailListRecentTool`, `MailReadTool`, `AgentMemorySaveTool`). Każde narzędzie ma poziom `ToolRisk` (`Read`, `ExternalRead`, `Write`, `Destructive`), deterministyczną walidację argumentów w `ToolSchemaValidator` (podzbiór JSON Schema z `additionalProperties=false`) i flagę `producesUntrustedData()`.
+- `AgentToolClientInterface::generateWithToolCalls()` ujednolica wywołania narzędzi (neutralne DTO `ToolCall`/`ToolResult` z zachowaniem `usage`, w Gemini także `thoughtSignature`, `functionCall.id` i `toolConfig: NONE` w turze syntezy).
+- `AgentRunner` wykonuje pętlę do `max_iterations = 6`: akcje `Read` uruchamia automatycznie z wpisem w szyfrowanym `AgentAuditRepository`, a akcje `Write`/`Destructive` zatrzymuje przez `ApprovalPolicy` w `AgentApprovalRepository` (bez blokowania PHP-FPM) i zwraca kartę `Allow`/`Deny` (`/api/agent/approvals/{id}/decision`). W trybie agenta z domyślnie włączonym `AI może prosić o WWW (ASK)` (`public/ui/agents.html`, `#research-mode` domyślnie `checked`) i bez gotowych źródeł `ChatService` wywołuje `AgentRunner` z `allowWebAsk: true` — model widzi jednocześnie narzędzia agenta oraz `web_search`/`web_fetch` (`ExternalRead`), a prośba o WWW trafia do `ResearchService::propose(..., 'ai')` jako karta zgody `Allow`/`Deny` w panelu źródeł (bez wykonywania ruchu sieciowego).
+
+### CLI pod cron i Telegram (`bin/agent-run.php`)
+
+- `AgentCliRunner` uruchamia nazwane zadania z `config/app.php` (`agent.tasks`, np. `daily_brief`) z blokadą wyłączności `flock` (`var/cache/agent-run.lock`), żeby kolejne wywołania crona nie nakładały się podczas oczekiwania na decyzję.
+- `TelegramApprovalGateway` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) obsługuje zgody `Allow`/`Deny` przez wychodzący HTTPS `getUpdates` (`long-polling`, bez otwierania portów), weryfikuje stałe `chat_id` właściciela i traktuje brak decyzji po `approval_timeout_seconds` (600 s) jako `Deny`.
+
+### Home Assistant, Kalendarz iCal, Gmail (Read), pamięć i `taint tracking`
+
+- **Home Assistant:** `ha_get_state` (`Read`) i `ha_call_service` (`Write`) korzystają z osobnych białych list z `config/app.php` i zmiennych `HA_READ_ENTITIES`, `HA_WRITE_SERVICES`, `HA_WRITE_ENTITIES`. Kod PHP twardo blokuje domeny krytyczne (`lock.*`, `alarm_control_panel.*`, `shell_command.*`, bramy `cover.*`), waliduje zakresy parametrów światła (`white`, `color_temp_kelvin`), blokuje mutacje scen i pokazuje efekt sceny na karcie `Allow`.
+- **Kalendarz iCal i poczta Gmail:** `calendar_list_events` (`CALENDAR_ICS_URLS`) obsługuje walidację iCal i rozwijanie reguł `RRULE`. `mail_list_recent` i `mail_read` (`GMAIL_IMAP_*`, z normalizacją spacji w haśle aplikacji) działają wyłącznie w trybie odczytu (wysyłka wyłączona), a `MailPriorityClassifier` programowo klasyfikuje priorytety `P1–P4` na podstawie domen, kontaktów i etykiet `X-GM-LABELS`.
+- **Taint tracking:** po pierwszym odczycie danych oznaczonych `producesUntrustedData() = true` (m.in. poczta, WWW) `AgentRunner` fizycznie usuwa z listy narzędzi modelu wszystkie akcje `Write` i `Destructive`, a UI wyświetla tarczę trybu tylko do odczytu.
+- **Pamięć długoterminowa:** `AgentMemoryRepository` przechowuje szyfrowane wpisy pamięci (`/api/agent/memory`), a zapis z poziomu modelu (`AgentMemorySaveTool`) wymaga jawnej zgody `Allow`/`Deny`.
+
+### Wielozapytaniowe wyszukiwanie WWW (multi-query)
+
+- Panel wyszukiwania obsługuje wiele zapytań naraz, akcję `approve-all` (zbiorcze zatwierdzenie oczekujących zapytań) oraz automatyczne wczytywanie zapytań z pola promptu. Checkbox list doraźnych nosi etykietę `Jednorazowe`, a błędy walidacji z backendu wyświetlają w UI konkretny szczegół przyczyny.
 
 ### MCP Search w czacie
 

@@ -1,5 +1,41 @@
 # CHANGELOG
 
+## 2026-12-13 — FIRE: Moi Agenci (`/agents`) + domyślne pozwolenie na pytanie o WWW (ASK) bez utraty narzędzi agenta
+
+- **Naprawa regresu (`ChatService`, `ChatReplyGenerator`, `AgentRunner`, `public/ui/agents.html`):**
+  - W zakładce *Moi Agenci* (`/agents`) checkbox `AI może prosić o WWW (ASK)` (`#research-mode`) jest teraz domyślnie zaznaczony (w `/chat` pozostaje domyślnie odznaczony).
+  - Gdy w sesji agenta (`mode = 'agent'`) włączone jest `research` i brak gotowych źródeł do opracowania, `ChatService` uruchamia `AgentRunner` z `allowWebAsk: true` — model otrzymuje **jednocześnie** wszystkie narzędzia agenta (Todoist, Kalendarz, Gmail, Home Assistant, Pamięć) oraz `web_search`/`web_fetch` (`ExternalRead`).
+  - Wywołanie `web_search`/`web_fetch` z pętli agenta nic nie pobiera w sieci, tylko przez `ResearchService::propose(..., 'ai')` tworzy standardową kartę zgody `Allow`/`Deny` w panelu źródeł (`approval_request`).
+- **Testy i walidacja (`tests/AgentRunnerTest.php`):** dodano 2 testy (`testRunWithAllowWebAskExposesAgentToolsAndReturnsWebApprovalRequest`, `testRunWithAllowWebAskStillExecutesAgentReadTools`). Pełna walidacja zielona: `composer lint` 0/251, `PHPUnit` 398/398 (1867 asercji), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 141/141.
+
+## 2026-12-12 — Aktualizacja dokumentacji i zasad pracy agentów
+
+- **`AGENTS.md`:** dodano stałą zasadę startu lokalnego środowiska dev jako pierwszego działania na repozytorium oraz wyjątek uruchamiania `git fetch`, `git pull`, `git log` i `git diff` bez pytania o zgodę.
+- **`README.md`, `REPO.md`, `STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`:** pełna synchronizacja dokumentacji ze stanem aplikacji po wdrożeniu zakładki `/agents`, narzędzi agenta (Todoist, Telegram CLI, Home Assistant, Kalendarz iCal, Gmail Read, pamięć długoterminowa) i wielozapytaniowego wyszukiwania WWW.
+- **Walidacja (kontener `app` PHP 8.4):** `composer lint` 0/251, `PHPUnit` 396/396 (1857 asercji), `composer validate --strict --no-check-publish` OK.
+
+## 2026-12-11 — Wielozapytaniowe wyszukiwanie WWW, edytowalne prompty i UX `/agents`
+
+- **Wyszukiwanie WWW (`7498126`, `40ee876`, `52ab447`):** dodano wielozapytaniowe wyszukiwanie WWW z akcją `approve-all` i automatycznym wczytywaniem zapytań z promptu, zmieniono etykietę checkboxa wyszukiwań doraźnych na `Jednorazowe` oraz dodano wyświetlanie szczegółów walidacji backendu przy błędach operacji research.
+- **UI `/agents` (`0238bf4`, `da74957`, `a8beb79`, `ca9ac2a`):** zwijane chipy uprawnień w jednej linii z dynamicznym wykrywaniem zawijania przez `ResizeObserver` i animowaną strzałką na początku linii; bezpośrednia edycja zapisanych promptów z przyciskiem `Zapisz`.
+
+## 2026-12-10 — Układ kolumny czatu i prompty z obrazami
+
+- **UI (`c67afee`):** poszerzono kolumnę czatu na desktopie do `90%` oraz doprecyzowano wymóg obrazów sekcji w promptach.
+
+## 2026-12-08 — Moi Agenci (`/agents`): Etapy 2–5, pamięć długoterminowa i pasek zasobów
+
+- **Etap 2 i izolacja `/agents` (`acae86c`, `332baa0`, `eb4e41a`, `a492db1`, `a5a656f`):** dodano `todoist_add_task` (`Write`) z kartą `Allow`/`Deny` i szyfrowanym *Dziennikiem akcji*, osobną zakładkę *Moi Agenci* (`/agents`) ograniczoną do Claude i Google z paskiem zasobów, oraz fallback bez `tools` / bez `parallel_tool_calls` dla OVH/OpenAI-compat.
+- **Etap 3 — CLI i Telegram (`c7a5a4f`, `9877ed3`):** dodano `bin/agent-run.php` z blokadą `flock` i `TelegramApprovalGateway` (`long-polling` `Allow`/`Deny`); poprawiono w Gemini zachowanie `thoughtSignature` i `functionCall.id` w pętli narzędzi.
+- **Etap 4 — Home Assistant (`3f08642`, `f9d43ae`, `67a6f76`, `2b67c30`, `bfb0ce1`):** dodano `ha_get_state` (`Read`) i `ha_call_service` (`Write`) z białymi listami przez `config/app.php` i env (`HA_READ_ENTITIES`, `HA_WRITE_SERVICES`, `HA_WRITE_ENTITIES`), walidacją parametrów światła (`white`, `color_temp_kelvin`), ścisłą allowlistą scen z podglądem efektu i blokadą mutacji scen oraz twardym wykluczeniem domen krytycznych w PHP.
+- **Etap 5 — Kalendarz iCal, Gmail (Read) i `taint tracking` (`e0b7bcd`, `8bfccd2`, `65f4254`, `d839d82`, `199c9c2`, `be476b5`):** dodano narzędzia odczytu kalendarza iCal (walidacja + rozwijanie `RRULE`) i poczty Gmail (wyłącznie Read, normalizacja spacji w haśle aplikacji, klasyfikacja `P1–P4` + etykiety `X-GM-LABELS`), tarczę `taint tracking` w UI, zapisane prompty oraz poprawki tury syntezy Gemini (`toolConfig: NONE` + scalanie instrukcji syntezy).
+- **Pamięć długoterminowa i budżet (`/agents`) (`a1cd1c2`, `2911203`, `4ed5848`, `223b076`, `40280ba`):** podniesiono dzienny budżet tokenów agenta do `200 000`, dodano szyfrowaną pamięć długoterminową z narzędziem `Allow`/`Deny` i UI, przycisk/API `+50 000` tokenów dziennie oraz szacowany dzienny koszt USD w pasku zasobów.
+- **Infrastruktura i transport (`437c223`, `1aaea9d`, `b23864b`, `e9d01cf`):** wspólny start wyszukiwarki przez `SEARCH_COMPOSE_FILE_DEV` / `SEARCH_COMPOSE_FILE_PROD` / `COMPOSE_FILE_PATH` (także z końcowym `/`), domyślne bindowanie Nginxa do `127.0.0.1`, retry chwilowych HTTP `502`/`503` w `ProviderTransport`.
+
+## 2026-12-06 (2) — PHP-FPM `display_errors=off`
+
+- **Docker (`80ec89b`):** wyłączono `display_errors` w `docker/php-fpm-env.conf` (`log_errors=on`), aby ostrzeżenia PHP nie trafiały przed JSON-em odpowiedzi API.
+
 ## 2026-12-06 — Agent z narzędziami: Etap 1 (`#69-547`, pierwszy pion `Read` w czacie — Todoist)
 
 - **Rejestr narzędzi i walidator (`src/Dto/Agent/*`, `src/Infrastructure/Tools/*`, `WebTools.php`):** dodano `ToolRisk` (`Read`, `ExternalRead`, `Write`, `Destructive`), `ToolContext`, `ToolCall`, `ToolResult`, `AgentModelReply`, `AgentToolInterface`, deterministyczny `ToolSchemaValidator` (ścisły podzbiór JSON Schema z `additionalProperties=false`, bez nowych zależności), `ToolRegistry` (formaty `definitions`/`compat`/`anthropic`/`responses` oraz `forContext(tainted)`), `WebSearchTool`, `WebFetchTool` (refaktor `WebTools` bez zmiany zachowania ASK) oraz `TodoistFindTasksTool` (`todoist_find_tasks`, `TODOIST_API_KEY`).

@@ -211,11 +211,37 @@ final readonly class ChatService
             if ($isAgentChat) {
                 $this->assertAgentProviderAllowed($selector);
             }
-            if ($input->research) {
+            $useResearchReply = $input->research;
+            if ($isAgentChat && $input->research) {
+                $evidence = $this->research->evidence($input->userId, $input->chatId);
+                $useResearchReply = $evidence['sources'] !== [] || $evidence['decisions'] !== [];
+            }
+            if ($useResearchReply) {
                 $reply = $this->researchReply->generate($client, $messageHistory, $apiModel, $input->userId, $input->chatId);
             } elseif ($this->replyGenerator instanceof ChatReplyGenerator) {
                 $toolContext = new \App\Dto\Agent\ToolContext(userId: $input->userId, chatId: $input->chatId);
-                $reply = $this->replyGenerator->generate($client, $messageHistory, $apiModel, $input->search, $toolContext, $isAgentChat);
+                $reply = $this->replyGenerator->generate(
+                    $client,
+                    $messageHistory,
+                    $apiModel,
+                    $input->search,
+                    $toolContext,
+                    $isAgentChat,
+                    $isAgentChat && $input->research,
+                );
+                if ($reply->webRequest !== null) {
+                    $state = $this->research->propose($input->userId, $input->chatId, $reply->webRequest, 'ai');
+                    $pending = array_filter($state['actions'], static fn (array $action): bool => $action['status'] === 'pending');
+                    $reply = new \App\Dto\AI\AiReply(
+                        $pending !== [] ? 'AI prosi o zgodę na operację WWW — panel źródeł.' : 'AI powtórzyło odrzuconą operację WWW; nie wykonano jej.',
+                        search: ['status' => 'approval_required'],
+                        kind: 'approval_request',
+                        usage: $reply->usage,
+                        traceExtra: $reply->traceExtra,
+                        tools: $reply->tools,
+                        tainted: $reply->tainted,
+                    );
+                }
             } else {
                 $reply = $this->replyGenerator->generate($client, $messageHistory, $apiModel, $input->search);
             }

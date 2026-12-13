@@ -9,10 +9,9 @@
 
 ---
 
-**Ostatnia aktualizacja:** 2026-12-12
-**Gałąź:** `develop` (lokalny commit z aktualizacją `AGENTS.md`, `README.md`, `STATUS.md`, `HANDOFF.md`; **bez push i bez scalania**).
-**Stan 4 gałęzi przed tym commitem:** `origin/develop` = `40ee876`, `origin/master` = `9559230` (PR #37), lokalny `master` = `cc29a78` (46 commitów w tyle).
-**Ostatnia walidacja (2026-12-12, kontener `app` PHP 8.4):** `composer lint` 0/251, `PHPUnit` 396/396 (1857 asercji), `composer validate --strict --no-check-publish` OK. Testy UI (`node:24-alpine`) do uruchomienia w kolejnej sesji.
+**Ostatnia aktualizacja:** 2026-12-13
+**Gałąź:** `develop` (poprawka FIRE dla `/agents` + WWW ASK + pełna dokumentacja; przygotowanie do PR `develop` → `master` i wyrównania 4 gałęzi).
+**Ostatnia walidacja (2026-12-13):** `composer lint` 0/251, `PHPUnit` 398/398 (1867 asercji), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 141/141.
 
 ## Gotowe (w develop)
 
@@ -22,7 +21,7 @@
 - **Czat AI (`/chat`):** OVH, Z.ai (GLM), OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek; retry chwilowych 502/503 w `ProviderTransport`; przycisk `+` (obrazy vision + pliki tekstowe do 12 KB); `HistoryCompactor` (8 ostatnich tur); ślady Langfuse (`LANGFUSE_ENABLED=true`).
 - **Wyszukiwanie WWW (ASK) i wielozapytaniowy research:** MCP `web_search`, listy wyszukiwań (`pool`/jednorazowe), wielozapytaniowe wyszukiwanie z `approve-all` i auto-ładowaniem zapytań z promptu (`7498126`), przekazywanie szczegółów walidacji błędów do UI (`40ee876`), bezpieczny fetcher z przekierowaniami i ekstrakcją `main`/`article`.
 - **Moi Agenci (`/agents`) i narzędzia agenta (Etapy 1–5):**
-  - Izolowana zakładka `/agents` (dostawcy ograniczeni do Claude i Google), pasek zasobów z dziennym budżetem `200 000` tokenów, przyciskiem `+50 000` (`/api/agent/budget/add`) i szacunkowym dziennym kosztem USD, zwijane chipy uprawnień (`ResizeObserver`) oraz edytowalne zapisane prompty.
+  - Izolowana zakładka `/agents` (dostawcy ograniczeni do Claude i Google), domyślnie włączone `AI może prosić o WWW (ASK)` działające **równolegle** ze wszystkimi narzędziami agenta (`allowWebAsk` w `AgentRunner` → `ResearchService::propose`), pasek zasobów z dziennym budżetem `200 000` tokenów, przyciskiem `+50 000` (`/api/agent/budget/add`) i szacunkowym dziennym kosztem USD, zwijane chipy uprawnień (`ResizeObserver`) oraz edytowalne zapisane prompty.
   - Rejestr narzędzi (`ToolRegistry`, `ToolSchemaValidator`, `AgentRunner`, `max_iterations = 6`, `daily_write_limit = 15`), szyfrowany *Dziennik akcji* (`/api/agent/audit`), karty zgody `Allow/Deny` (`/api/agent/approvals/{id}/decision`).
   - **Todoist:** `todoist_find_tasks` (`Read`) i `todoist_add_task` (`Write` + ASK).
   - **Telegram + CLI pod cron:** `bin/agent-run.php` z blokadą `flock` i zgodami `Allow/Deny` przez Telegram `long-polling`.
@@ -34,14 +33,10 @@
 
 ## Otwarte / do dokończenia
 
-- **Testy UI (`node:24-alpine`):** uruchomić `docker run --rm -v "$PWD:/app" -w /app node:24-alpine sh bin/test-ui.sh` (przerwane przez zamknięcie sesji).
-- **Pełna aktualizacja `REPO.md` i `CHANGELOG.md`:** dopisać mechanizmy z 2026-12-07–2026-12-11 (architektura `/agents`, narzędzia, pamięć, budżet, taint tracking, multi-query web search).
-- **Wyrównanie 4 gałęzi (2× `master` + 2× `develop`):** po zielonych testach i pełnej dokumentacji → `push origin develop` → PR `develop` → `master` → po scaleniu PR wyrównać `master`, `origin/master`, `develop`, `origin/develop` na ten sam `commit`.
+- **Wyrównanie 4 gałęzi (2× `master` + 2× `develop`):** PR `develop` → `master` + autodeploy na produkcję + `fast-forward` `master`, `develop` i `origin/develop` na ten sam `commit`.
 - **Zaległe drobiazgi z kodu:** naprawa `TaskController` (`int $id` → `(int)$request->getAttribute('id')`), ewentualne pozostałe punkty z `TODO-zrodla.md` (E2.3–E2.5, E3.2–E3.4), Faza 3 i Faza 4 dostawców AI w UI.
 
 ## Następny priorytet
 
-1. Uruchomić `./dev-start.sh` i testy UI w `node:24-alpine`.
-2. Dokończyć aktualizację `REPO.md` i `CHANGELOG.md`.
-3. Wyrównać wszystkie 4 gałęzie (`master`, `origin/master`, `develop`, `origin/develop`) na jeden `commit` przez PR `develop` → `master` (za zgodą Mariusza na `push`/PR).
-4. Dopiero po wyrównaniu gałęzi przejść do kolejnych zadań rozwojowych.
+1. Domknąć PR `develop` → `master` (wdrożenie poprawki FIRE na produkcję) i wyrównać wszystkie 4 gałęzie (`master`, `origin/master`, `develop`, `origin/develop`) na ten sam `commit`.
+2. Przejść do kolejnych zadań rozwojowych po wyrównaniu gałęzi.

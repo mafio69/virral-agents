@@ -218,4 +218,106 @@ final class AgentRunnerTest extends TestCase
         self::assertArrayHasKey('functionCall', $gBody['contents'][1]['parts'][0]);
         self::assertArrayHasKey('functionResponse', $gBody['contents'][2]['parts'][0]);
     }
+
+    public function testRunWithAllowWebAskExposesAgentToolsAndReturnsWebApprovalRequest(): void
+    {
+        $todoist = new TodoistFindTasksTool('tok', new Client(['handler' => HandlerStack::create(new MockHandler([])), 'http_errors' => false]));
+        $registry = new ToolRegistry([new WebSearchTool(), $todoist]);
+
+        $client = new class () implements AgentToolClientInterface {
+            /** @var list<string> */
+            public array $exposedToolNames = [];
+
+            public function generate(array $messages, ?string $model = null): string
+            {
+                return '';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+            {
+                $this->exposedToolNames = array_map(static fn (array $d): string => $d['name'], $tools->definitions());
+
+                return new AgentModelReply(
+                    toolCall: new ToolCall('call_web_1', WebSearchTool::NAME, ['query' => 'pogoda warszawa']),
+                    usage: ['prompt_tokens' => 90, 'completion_tokens' => 20],
+                );
+            }
+        };
+
+        $runner = new AgentRunner($registry, maxIterations: 6, dailyTokenBudget: 200000);
+        $reply = $runner->run(
+            $client,
+            [['role' => 'user', 'content' => 'Sprawdź pogodę w Warszawie']],
+            'test-model',
+            new ToolContext(1, 9),
+            allowWebAsk: true,
+        );
+
+        self::assertContains(WebSearchTool::NAME, $client->exposedToolNames);
+        self::assertContains(TodoistFindTasksTool::NAME, $client->exposedToolNames);
+        self::assertSame('approval_request', $reply->kind);
+        self::assertIsArray($reply->webRequest);
+        self::assertSame('search', $reply->webRequest['kind']);
+        self::assertSame('pogoda warszawa', $reply->webRequest['query']);
+    }
+
+    public function testRunWithAllowWebAskStillExecutesAgentReadTools(): void
+    {
+        $todoistMock = new MockHandler([
+            new Response(200, [], json_encode([
+                ['id' => '42', 'content' => 'Przegląd poranny', 'priority' => 3],
+            ], JSON_THROW_ON_ERROR)),
+        ]);
+        $todoist = new TodoistFindTasksTool('tok', new Client(['handler' => HandlerStack::create($todoistMock), 'http_errors' => false]));
+        $registry = new ToolRegistry([new WebSearchTool(), $todoist]);
+
+        $client = new class () implements AgentToolClientInterface {
+            public int $calls = 0;
+
+            public function generate(array $messages, ?string $model = null): string
+            {
+                return '';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+            {
+                $this->calls++;
+                if ($this->calls === 1) {
+                    return new AgentModelReply(
+                        toolCall: new ToolCall('call_t1', TodoistFindTasksTool::NAME, ['filter' => 'today']),
+                        usage: ['prompt_tokens' => 70, 'completion_tokens' => 15],
+                    );
+                }
+
+                return new AgentModelReply(
+                    text: 'Masz zadanie: Przegląd poranny.',
+                    usage: ['prompt_tokens' => 110, 'completion_tokens' => 25],
+                );
+            }
+        };
+
+        $runner = new AgentRunner($registry, maxIterations: 6, dailyTokenBudget: 200000);
+        $reply = $runner->run(
+            $client,
+            [['role' => 'user', 'content' => 'Wypisz moje zadania na dziś w Todoist']],
+            'test-model',
+            new ToolContext(1, 9),
+            allowWebAsk: true,
+        );
+
+        self::assertSame(2, $client->calls);
+        self::assertSame('Masz zadanie: Przegląd poranny.', $reply->text);
+        self::assertNull($reply->webRequest);
+        self::assertSame([['name' => TodoistFindTasksTool::NAME, 'status' => ToolResult::STATUS_OK]], $reply->tools);
+    }
 }

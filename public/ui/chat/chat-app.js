@@ -13,8 +13,41 @@ import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgent
 import { SavedPromptsStore, renderSavedPrompts, extractSearchQueriesFromPrompt } from './chat-prompts.js?v=20261213-research-1';
 import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 
-const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
+const pageMode = (document.body?.dataset?.mode === 'agent' || document.body?.dataset?.mode === 'agents') ? 'agent' : 'chat';
 let cachedAgentResources = null;
+
+function applySavedTheme() {
+    const toggle = document.getElementById('theme-toggle');
+    let dark = false;
+    try {
+        dark = localStorage.getItem('virral_theme') === 'dark';
+    } catch {
+        dark = false;
+    }
+    if (dark) {
+        document.body.dataset.theme = 'dark';
+    } else {
+        delete document.body.dataset.theme;
+    }
+    if (toggle) {
+        toggle.textContent = dark ? 'Jasne tło' : 'Ciemne tło';
+        toggle.setAttribute('aria-pressed', String(dark));
+    }
+}
+applySavedTheme();
+document.getElementById('theme-toggle')?.addEventListener('click', () => {
+    const nextDark = document.body.dataset.theme !== 'dark';
+    try {
+        if (nextDark) {
+            localStorage.setItem('virral_theme', 'dark');
+        } else {
+            localStorage.removeItem('virral_theme');
+        }
+    } catch {
+        // Ignore storage errors.
+    }
+    applySavedTheme();
+});
 let agentResourcesLoaded = false;
 let lastPermsMeasuredWidth = 0;
 let permsResizeRaf = 0;

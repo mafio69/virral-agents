@@ -51,6 +51,7 @@ services:
       GMAIL_IMAP_PORT: ${GMAIL_IMAP_PORT:-993}
       GMAIL_IMAP_USER: ${GMAIL_IMAP_USER:-}
       GMAIL_IMAP_PASSWORD: ${GMAIL_IMAP_PASSWORD:-}
+      DEV_ADMIN_PASSWORD: ${ADMIN_DEFAULT_EMAIL}
     networks:
       - default
       - ai

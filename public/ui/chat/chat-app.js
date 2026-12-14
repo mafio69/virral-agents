@@ -48,6 +48,28 @@ document.getElementById('theme-toggle')?.addEventListener('click', () => {
     }
     applySavedTheme();
 });
+
+document.querySelectorAll('[data-mode-lore]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const isLore = document.body.dataset.mode === 'lore';
+        const baseMode = pageMode === 'agent' ? 'agents' : 'chat';
+        document.body.dataset.mode = isLore ? baseMode : 'lore';
+        document.querySelectorAll('.mode-tabs .mode-tab').forEach((tab) => {
+            if (isLore) {
+                const isCurrent = tab.getAttribute('href') === (pageMode === 'agent' ? '/agents' : '/chat');
+                if (isCurrent) {
+                    tab.setAttribute('aria-current', 'page');
+                } else {
+                    tab.removeAttribute('aria-current');
+                }
+            } else if (tab === button) {
+                tab.setAttribute('aria-current', 'page');
+            } else {
+                tab.removeAttribute('aria-current');
+            }
+        });
+    });
+});
 let agentResourcesLoaded = false;
 let lastPermsMeasuredWidth = 0;
 let permsResizeRaf = 0;

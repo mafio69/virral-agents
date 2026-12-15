@@ -119,7 +119,7 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
             'store' => false,
             'include' => ['reasoning.encrypted_content'],
             'max_output_tokens' => 16384,
-            ...($hasTools ? ['tools' => $tools->responses(), 'parallel_tool_calls' => false] : []),
+            ...($hasTools ? ['tools' => $tools->responses(), 'parallel_tool_calls' => true] : []),
         ]);
         if (isset($body['error'])) {
             throw new AiConnectionException('invalid_response');
@@ -127,6 +127,7 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
         $usage = is_array($body['usage'] ?? null) ? $body['usage'] : null;
         $text = [];
         $reasoningItems = [];
+        $toolCalls = [];
         $refusalSeen = false;
         foreach ($body['output'] ?? [] as $item) {
             if (!is_array($item)) {
@@ -137,11 +138,9 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
                 continue;
             }
             if ($hasTools && ($item['type'] ?? '') === 'function_call') {
-                $metadata = $reasoningItems !== [] ? ['reasoning_items' => $reasoningItems] : [];
-                return new AgentModelReply(
-                    toolCall: ToolCallParser::parse($tools, $item['call_id'] ?? $item['id'] ?? null, $item['name'] ?? null, $item['arguments'] ?? null, $metadata),
-                    usage: $usage,
-                );
+                $metadata = ($toolCalls === [] && $reasoningItems !== []) ? ['reasoning_items' => $reasoningItems] : [];
+                $toolCalls[] = ToolCallParser::parse($tools, $item['call_id'] ?? $item['id'] ?? null, $item['name'] ?? null, $item['arguments'] ?? null, $metadata);
+                continue;
             }
             if (($item['type'] ?? '') !== 'message') {
                 continue;
@@ -154,6 +153,13 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
                     $refusalSeen = true;
                 }
             }
+        }
+        if ($toolCalls !== []) {
+            return new AgentModelReply(
+                toolCall: $toolCalls[0],
+                usage: $usage,
+                toolCalls: $toolCalls,
+            );
         }
         $result = implode("\n", $text);
         if (trim($result) === '') {

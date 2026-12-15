@@ -87,23 +87,29 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
             'max_tokens' => 16384,
             'messages' => $conversation,
             ...($system !== [] ? ['system' => $system] : []),
-            ...($hasTools ? ['tools' => $tools->anthropic(), 'tool_choice' => ['type' => 'auto', 'disable_parallel_tool_use' => true]] : []),
+            ...($hasTools ? ['tools' => $tools->anthropic(), 'tool_choice' => ['type' => 'auto']] : []),
         ]);
         if (isset($body['error'])) {
             throw new AiConnectionException('invalid_response');
         }
         $usage = is_array($body['usage'] ?? null) ? $body['usage'] : null;
         $text = [];
+        $toolCalls = [];
         foreach ($body['content'] ?? [] as $part) {
             if ($hasTools && ($part['type'] ?? '') === 'tool_use') {
-                return new AgentModelReply(
-                    toolCall: ToolCallParser::parse($tools, $part['id'] ?? null, $part['name'] ?? null, $part['input'] ?? null),
-                    usage: $usage,
-                );
+                $toolCalls[] = ToolCallParser::parse($tools, $part['id'] ?? null, $part['name'] ?? null, $part['input'] ?? null);
+                continue;
             }
             if (($part['type'] ?? '') === 'text' && is_string($part['text'] ?? null)) {
                 $text[] = $part['text'];
             }
+        }
+        if ($toolCalls !== []) {
+            return new AgentModelReply(
+                toolCall: $toolCalls[0],
+                usage: $usage,
+                toolCalls: $toolCalls,
+            );
         }
         $result = implode("\n", $text);
         if (trim($result) === '') {

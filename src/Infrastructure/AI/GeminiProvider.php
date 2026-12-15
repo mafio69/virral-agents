@@ -239,6 +239,7 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         $images = [];
         $thoughtParts = [];
         $lastThoughtSignature = null;
+        $toolCalls = [];
         foreach ($parts as $part) {
             if (!is_array($part)) {
                 throw new AiConnectionException('invalid_response');
@@ -256,12 +257,12 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 }
                 $call = $part['functionCall'];
                 $metadata = [];
-                if ($thoughtParts !== []) {
+                if ($toolCalls === [] && $thoughtParts !== []) {
                     $metadata['thought_parts'] = $thoughtParts;
                 }
                 $signature = is_string($part['thoughtSignature'] ?? null) && $part['thoughtSignature'] !== ''
                     ? $part['thoughtSignature']
-                    : $lastThoughtSignature;
+                    : ($toolCalls === [] ? $lastThoughtSignature : null);
                 if ($signature !== null) {
                     $metadata['thought_signature'] = $signature;
                 }
@@ -269,10 +270,8 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 if ($providerCallId !== null) {
                     $metadata['provider_call_id'] = $providerCallId;
                 }
-                return new AgentModelReply(
-                    toolCall: ToolCallParser::parse($tools, $providerCallId, $call['name'] ?? null, $call['args'] ?? null, $metadata),
-                    usage: $usage,
-                );
+                $toolCalls[] = ToolCallParser::parse($tools, $providerCallId, $call['name'] ?? null, $call['args'] ?? null, $metadata);
+                continue;
             }
             if (is_string($part['text'] ?? null)) {
                 $text[] = $part['text'];
@@ -284,6 +283,13 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 }
                 $images[] = 'data:'.$data['mimeType'].';base64,'.$data['data'];
             }
+        }
+        if ($toolCalls !== []) {
+            return new AgentModelReply(
+                toolCall: $toolCalls[0],
+                usage: $usage,
+                toolCalls: $toolCalls,
+            );
         }
         $result = implode("\n", $text);
         try {

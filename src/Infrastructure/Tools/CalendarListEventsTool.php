@@ -18,7 +18,7 @@ use GuzzleHttp\Exception\GuzzleException;
  * Marked as producesUntrustedData = true because calendar invitations from external senders
  * may contain untrusted descriptions (triggers taint tracking / read-only shield).
  */
-final readonly class CalendarListEventsTool implements AgentToolInterface
+final class CalendarListEventsTool implements AgentToolInterface
 {
     public const NAME = 'calendar_list_events';
     private const DEFAULT_DAYS_AHEAD = 7;
@@ -26,12 +26,16 @@ final readonly class CalendarListEventsTool implements AgentToolInterface
     private const MAX_DAYS_BACK = 14;
     private const DEFAULT_LIMIT = 20;
     private const MAX_LIMIT = 50;
+    private const MAX_FEED_BYTES = 5242880;
+    private const DEFAULT_CACHE_TTL_SECONDS = 90;
 
     /** @var list<string> */
-    private array $urls;
-    private ClientInterface $httpClient;
+    private readonly array $urls;
+    private readonly ClientInterface $httpClient;
     /** @var callable(): DateTimeImmutable */
-    private mixed $now;
+    private readonly mixed $now;
+    /** @var array<string, array{fetched_at: int, body: string}> */
+    private array $feedCache = [];
 
     /**
      * @param list<string>|string $icsUrls
@@ -40,8 +44,9 @@ final readonly class CalendarListEventsTool implements AgentToolInterface
     public function __construct(
         array|string $icsUrls,
         ?ClientInterface $httpClient = null,
-        private string $timezone = 'Europe/Warsaw',
+        private readonly string $timezone = 'Europe/Warsaw',
         ?callable $now = null,
+        private readonly int $cacheTtlSeconds = self::DEFAULT_CACHE_TTL_SECONDS,
     ) {
         if (is_string($icsUrls)) {
             $parts = preg_split('/[\r\n,]+/', $icsUrls) ?: [];
@@ -137,26 +142,53 @@ final readonly class CalendarListEventsTool implements AgentToolInterface
         $failedFeeds = 0;
         $invalidFeeds = 0;
 
+        $nowTs = $now->getTimestamp();
         foreach ($this->urls as $url) {
             if (!str_starts_with(strtolower($url), 'https://')) {
                 $failedFeeds++;
                 continue;
             }
-            try {
-                $response = $this->httpClient->request('GET', $url, [
-                    'headers' => ['Accept' => 'text/calendar, text/plain;q=0.8'],
-                ]);
-            } catch (GuzzleException) {
-                $failedFeeds++;
-                continue;
+            $body = null;
+            if ($this->cacheTtlSeconds > 0
+                && isset($this->feedCache[$url])
+                && ($nowTs - $this->feedCache[$url]['fetched_at']) < $this->cacheTtlSeconds) {
+                $body = $this->feedCache[$url]['body'];
+            } else {
+                try {
+                    $response = $this->httpClient->request('GET', $url, [
+                        'headers' => ['Accept' => 'text/calendar, text/plain;q=0.8'],
+                        'stream' => true,
+                    ]);
+                } catch (GuzzleException) {
+                    $failedFeeds++;
+                    continue;
+                }
+
+                if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+                    $response->getBody()->close();
+                    $failedFeeds++;
+                    continue;
+                }
+
+                $stream = $response->getBody();
+                $buffer = '';
+                try {
+                    while (!$stream->eof() && strlen($buffer) <= self::MAX_FEED_BYTES) {
+                        $buffer .= $stream->read(8192);
+                    }
+                } finally {
+                    $stream->close();
+                }
+                if (strlen($buffer) > self::MAX_FEED_BYTES) {
+                    $failedFeeds++;
+                    continue;
+                }
+                $body = $buffer;
+                if ($this->cacheTtlSeconds > 0 && str_contains($body, 'BEGIN:VCALENDAR')) {
+                    $this->feedCache[$url] = ['fetched_at' => $nowTs, 'body' => $body];
+                }
             }
 
-            if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
-                $failedFeeds++;
-                continue;
-            }
-
-            $body = (string) $response->getBody();
             if (!str_contains($body, 'BEGIN:VCALENDAR')) {
                 $invalidFeeds++;
                 continue;

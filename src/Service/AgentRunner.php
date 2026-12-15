@@ -414,7 +414,8 @@ final readonly class AgentRunner
                 $runTokens += self::estimateTokens($workingMessages, $stepReply->text);
             }
 
-            if ($stepReply->toolCall === null) {
+            $calls = $stepReply->allToolCalls();
+            if ($calls === []) {
                 return new AiReply(
                     $stepReply->text,
                     $stepReply->images,
@@ -424,216 +425,234 @@ final readonly class AgentRunner
                 );
             }
 
-            $call = $stepReply->toolCall;
-            $validationError = is_string($call->metadata['validation_error'] ?? null) && $call->metadata['validation_error'] !== ''
-                ? $call->metadata['validation_error']
-                : (!$activeTools->has($call->name)
-                    ? sprintf('Narzędzie „%s” jest niedostępne w bieżącym kontekście.', $call->name)
-                    : null);
-            if ($validationError !== null) {
-                $consecutiveValidationErrors++;
-                if ($consecutiveValidationErrors > 2) {
+            $batchCalls = [];
+            $batchResults = [];
+            $flushBatch = static function () use (&$workingMessages, &$batchCalls, &$batchResults): void {
+                foreach ($batchCalls as $executedCall) {
+                    $workingMessages[] = ['role' => 'assistant_tool_call', 'call' => $executedCall];
+                }
+                foreach ($batchResults as $executedResult) {
+                    $workingMessages[] = ['role' => 'tool_result', 'result' => $executedResult];
+                }
+                $batchCalls = [];
+                $batchResults = [];
+            };
+
+            foreach ($calls as $call) {
+                $validationError = is_string($call->metadata['validation_error'] ?? null) && $call->metadata['validation_error'] !== ''
+                    ? $call->metadata['validation_error']
+                    : (!$activeTools->has($call->name)
+                        ? sprintf('Narzędzie „%s” jest niedostępne w bieżącym kontekście.', $call->name)
+                        : null);
+                if ($validationError !== null) {
+                    $consecutiveValidationErrors++;
+                    if ($consecutiveValidationErrors > 2) {
+                        return new AiReply(
+                            'Przerwano wykonanie: model wielokrotnie wywołał narzędzie z błędnymi parametrami.',
+                            usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                            tools: $toolEvents,
+                            tainted: $tainted,
+                        );
+                    }
+                    $errorResult = new ToolResult(
+                        callId: $call->callId,
+                        name: $call->name,
+                        output: [
+                            'error' => 'invalid_tool_call',
+                            'message' => $validationError,
+                        ],
+                        isUntrusted: false,
+                        status: ToolResult::STATUS_ERROR,
+                    );
+                    $toolEvents[] = ['name' => $call->name, 'status' => ToolResult::STATUS_ERROR];
+                    $batchCalls[] = $call;
+                    $batchResults[] = $errorResult;
+                    continue;
+                }
+                $consecutiveValidationErrors = 0;
+
+                $tool = $activeTools->get($call->name);
+                if ($tool->risk() === ToolRisk::ExternalRead) {
+                    if ($allowLiveWebResearch && ($tool instanceof \App\Infrastructure\Tools\WebSearchTool || $tool instanceof \App\Infrastructure\Tools\WebFetchTool)) {
+                        $rawResult = $tool->executeLive($call->arguments);
+                        $result = self::capToolResult(new ToolResult(
+                            callId: $call->callId,
+                            name: $tool->name(),
+                            output: $rawResult->output,
+                            isUntrusted: true,
+                            status: $rawResult->status,
+                        ));
+                        $tainted = true;
+
+                        $this->recordAudit(
+                            $context,
+                            $tool->name(),
+                            $tool->risk()->value,
+                            'auto',
+                            $result->status,
+                            $call->arguments,
+                            $result->output,
+                        );
+
+                        $toolEvents[] = ['name' => $tool->name(), 'status' => $result->status];
+                        $batchCalls[] = $call;
+                        $batchResults[] = $result;
+                        continue;
+                    }
+
+                    $flushBatch();
+                    $rawResult = $tool->execute($call->arguments, $context);
+
                     return new AiReply(
-                        'Przerwano wykonanie: model wielokrotnie wywołał narzędzie z błędnymi parametrami.',
+                        'AI prosi o zgodę na operację WWW — panel źródeł.',
+                        usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                        webRequest: $rawResult->output,
+                        kind: 'approval_request',
+                        tools: $toolEvents,
+                        tainted: $tainted,
+                    );
+                }
+
+                if ($tool instanceof \App\Infrastructure\Tools\HomeAssistantCallServiceTool) {
+                    $preflight = $tool->preflightCheck($call->arguments);
+                    if (!$preflight['allowed']) {
+                        $this->recordAudit(
+                            $context,
+                            $tool->name(),
+                            $tool->risk()->value,
+                            'blocked',
+                            'blocked',
+                            $call->arguments,
+                            ['reason' => $preflight['error'], 'message' => $preflight['message']],
+                        );
+                        return new AiReply(
+                            (string) ($preflight['message'] ?? 'Akcja Home Assistant została zablokowana przez politykę bezpieczeństwa.'),
+                            usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                            tools: $toolEvents,
+                        );
+                    }
+                }
+
+                $policyDecision = $this->approvalPolicy->evaluate($tool->risk(), $tainted);
+
+                if ($policyDecision === ApprovalPolicy::DECISION_BLOCKED_TAINTED) {
+                    $this->recordAudit(
+                        $context,
+                        $tool->name(),
+                        $tool->risk()->value,
+                        'blocked',
+                        'blocked',
+                        $call->arguments,
+                        ['reason' => 'tainted_run'],
+                    );
+                    return new AiReply(
+                        'Zablokowano wykonanie akcji zapisu: w tej rozmowie wczytano niezaufaną treść zewnętrzną (tryb tylko do odczytu).',
                         usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
                         tools: $toolEvents,
                         tainted: $tainted,
                     );
                 }
-                $errorResult = new ToolResult(
-                    callId: $call->callId,
-                    name: $call->name,
-                    output: [
-                        'error' => 'invalid_tool_call',
-                        'message' => $validationError,
-                    ],
-                    isUntrusted: false,
-                    status: ToolResult::STATUS_ERROR,
-                );
-                $toolEvents[] = ['name' => $call->name, 'status' => ToolResult::STATUS_ERROR];
-                $workingMessages[] = ['role' => 'assistant_tool_call', 'call' => $call];
-                $workingMessages[] = ['role' => 'tool_result', 'result' => $errorResult];
-                continue;
-            }
-            $consecutiveValidationErrors = 0;
 
-            $tool = $activeTools->get($call->name);
-            if ($tool->risk() === ToolRisk::ExternalRead) {
-                if ($allowLiveWebResearch && ($tool instanceof \App\Infrastructure\Tools\WebSearchTool || $tool instanceof \App\Infrastructure\Tools\WebFetchTool)) {
-                    $rawResult = $tool->executeLive($call->arguments);
-                    $result = new ToolResult(
-                        callId: $call->callId,
-                        name: $tool->name(),
-                        output: $rawResult->output,
-                        isUntrusted: true,
-                        status: $rawResult->status,
-                    );
-                    $tainted = true;
-
+                if ($policyDecision === ApprovalPolicy::DECISION_BLOCKED_DAILY_WRITE_LIMIT) {
                     $this->recordAudit(
                         $context,
                         $tool->name(),
                         $tool->risk()->value,
-                        'auto',
-                        $result->status,
+                        'blocked',
+                        'blocked',
                         $call->arguments,
-                        $result->output,
+                        ['reason' => 'daily_write_limit', 'limit' => $this->approvalPolicy->dailyWriteLimit()],
+                    );
+                    return new AiReply(
+                        sprintf(
+                            'Osiągnięto dzienny limit akcji zapisu (%d/dobę). Akcja nie została wykonana.',
+                            $this->approvalPolicy->dailyWriteLimit()
+                        ),
+                        usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                        tools: $toolEvents,
+                    );
+                }
+
+                if ($policyDecision === ApprovalPolicy::DECISION_ASK) {
+                    $flushBatch();
+                    if (!$allowPauseForApproval || $this->approvalRepository === null) {
+                        return new AiReply(
+                            'To narzędzie wymaga jawnej zgody użytkownika i nie może zostać wykonane automatycznie.',
+                            usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                            tools: $toolEvents,
+                        );
+                    }
+
+                    $approvalId = $this->approvalRepository->createPending(
+                        userId: $context->userId,
+                        chatId: $context->chatId ?? 0,
+                        toolName: $tool->name(),
+                        risk: $tool->risk()->value,
+                        arguments: $call->arguments,
+                        state: [
+                            'call_id' => $call->callId,
+                            'call_metadata' => $call->metadata,
+                            'model' => $model,
+                            'iteration' => $iteration,
+                            'run_tokens' => $runTokens,
+                            'prompt_tokens' => $promptTotal,
+                            'completion_tokens' => $completionTotal,
+                            'has_reported_usage' => $hasReportedUsage,
+                            'tainted' => $tainted,
+                            'tool_events' => $toolEvents,
+                            'working_messages' => self::serializeMessages($workingMessages),
+                        ],
                     );
 
-                    $toolEvents[] = ['name' => $tool->name(), 'status' => $result->status];
-                    $workingMessages[] = ['role' => 'assistant_tool_call', 'call' => $call];
-                    $workingMessages[] = ['role' => 'tool_result', 'result' => $result];
-                    continue;
+                    return new AiReply(
+                        sprintf('Wymagana Twoja zgoda przed wykonaniem akcji `%s`. Zatwierdź (Allow) lub odrzuć (Deny) poniżej.', $tool->name()),
+                        usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                        tools: $toolEvents,
+                        pendingApproval: [
+                            'id' => $approvalId,
+                            'tool_name' => $tool->name(),
+                            'risk' => $tool->risk()->value,
+                            'arguments' => AgentSecretRedactor::redact($call->arguments),
+                            'status' => AgentApprovalRepository::STATUS_WAITING,
+                        ],
+                    );
                 }
 
                 $rawResult = $tool->execute($call->arguments, $context);
-
-                return new AiReply(
-                    'AI prosi o zgodę na operację WWW — panel źródeł.',
-                    usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
-                    webRequest: $rawResult->output,
-                    kind: 'approval_request',
-                    tools: $toolEvents,
-                    tainted: $tainted,
-                );
-            }
-
-            if ($tool instanceof \App\Infrastructure\Tools\HomeAssistantCallServiceTool) {
-                $preflight = $tool->preflightCheck($call->arguments);
-                if (!$preflight['allowed']) {
-                    $this->recordAudit(
-                        $context,
-                        $tool->name(),
-                        $tool->risk()->value,
-                        'blocked',
-                        'blocked',
-                        $call->arguments,
-                        ['reason' => $preflight['error'], 'message' => $preflight['message']],
-                    );
-                    return new AiReply(
-                        (string) ($preflight['message'] ?? 'Akcja Home Assistant została zablokowana przez politykę bezpieczeństwa.'),
-                        usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
-                        tools: $toolEvents,
-                    );
+                $isUntrusted = $rawResult->isUntrusted || $tool->producesUntrustedData();
+                $result = self::capToolResult(new ToolResult(
+                    callId: $call->callId,
+                    name: $tool->name(),
+                    output: $rawResult->output,
+                    isUntrusted: $isUntrusted,
+                    status: $rawResult->status,
+                ));
+                if ($isUntrusted) {
+                    $tainted = true;
                 }
-            }
 
-            $policyDecision = $this->approvalPolicy->evaluate($tool->risk(), $tainted);
-
-            if ($policyDecision === ApprovalPolicy::DECISION_BLOCKED_TAINTED) {
                 $this->recordAudit(
                     $context,
                     $tool->name(),
                     $tool->risk()->value,
-                    'blocked',
-                    'blocked',
+                    'auto',
+                    $result->status,
                     $call->arguments,
-                    ['reason' => 'tainted_run'],
+                    $result->output,
                 );
-                return new AiReply(
-                    'Zablokowano wykonanie akcji zapisu: w tej rozmowie wczytano niezaufaną treść zewnętrzną (tryb tylko do odczytu).',
-                    usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
-                    tools: $toolEvents,
-                );
+
+                $toolEvents[] = ['name' => $tool->name(), 'status' => $result->status];
+                $this->logger?->info('Agent tool executed', [
+                    'tool' => $tool->name(),
+                    'status' => $result->status,
+                    'iteration' => $iteration + 1,
+                    'mode' => $context->mode,
+                ]);
+
+                $batchCalls[] = $call;
+                $batchResults[] = $result;
             }
-
-            if ($policyDecision === ApprovalPolicy::DECISION_BLOCKED_DAILY_WRITE_LIMIT) {
-                $this->recordAudit(
-                    $context,
-                    $tool->name(),
-                    $tool->risk()->value,
-                    'blocked',
-                    'blocked',
-                    $call->arguments,
-                    ['reason' => 'daily_write_limit', 'limit' => $this->approvalPolicy->dailyWriteLimit()],
-                );
-                return new AiReply(
-                    sprintf(
-                        'Osiągnięto dzienny limit akcji zapisu (%d/dobę). Akcja nie została wykonana.',
-                        $this->approvalPolicy->dailyWriteLimit()
-                    ),
-                    usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
-                    tools: $toolEvents,
-                );
-            }
-
-            if ($policyDecision === ApprovalPolicy::DECISION_ASK) {
-                if (!$allowPauseForApproval || $this->approvalRepository === null) {
-                    return new AiReply(
-                        'To narzędzie wymaga jawnej zgody użytkownika i nie może zostać wykonane automatycznie.',
-                        usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
-                        tools: $toolEvents,
-                    );
-                }
-
-                $approvalId = $this->approvalRepository->createPending(
-                    userId: $context->userId,
-                    chatId: $context->chatId ?? 0,
-                    toolName: $tool->name(),
-                    risk: $tool->risk()->value,
-                    arguments: $call->arguments,
-                    state: [
-                        'call_id' => $call->callId,
-                        'call_metadata' => $call->metadata,
-                        'model' => $model,
-                        'iteration' => $iteration,
-                        'run_tokens' => $runTokens,
-                        'prompt_tokens' => $promptTotal,
-                        'completion_tokens' => $completionTotal,
-                        'has_reported_usage' => $hasReportedUsage,
-                        'tainted' => $tainted,
-                        'tool_events' => $toolEvents,
-                        'working_messages' => self::serializeMessages($workingMessages),
-                    ],
-                );
-
-                return new AiReply(
-                    sprintf('Wymagana Twoja zgoda przed wykonaniem akcji `%s`. Zatwierdź (Allow) lub odrzuć (Deny) poniżej.', $tool->name()),
-                    usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
-                    tools: $toolEvents,
-                    pendingApproval: [
-                        'id' => $approvalId,
-                        'tool_name' => $tool->name(),
-                        'risk' => $tool->risk()->value,
-                        'arguments' => AgentSecretRedactor::redact($call->arguments),
-                        'status' => AgentApprovalRepository::STATUS_WAITING,
-                    ],
-                );
-            }
-
-            $rawResult = $tool->execute($call->arguments, $context);
-            $isUntrusted = $rawResult->isUntrusted || $tool->producesUntrustedData();
-            $result = new ToolResult(
-                callId: $call->callId,
-                name: $tool->name(),
-                output: $rawResult->output,
-                isUntrusted: $isUntrusted,
-                status: $rawResult->status,
-            );
-            if ($isUntrusted) {
-                $tainted = true;
-            }
-
-            $this->recordAudit(
-                $context,
-                $tool->name(),
-                $tool->risk()->value,
-                'auto',
-                $result->status,
-                $call->arguments,
-                $result->output,
-            );
-
-            $toolEvents[] = ['name' => $tool->name(), 'status' => $result->status];
-            $this->logger?->info('Agent tool executed', [
-                'tool' => $tool->name(),
-                'status' => $result->status,
-                'iteration' => $iteration + 1,
-                'mode' => $context->mode,
-            ]);
-
-            $workingMessages[] = ['role' => 'assistant_tool_call', 'call' => $call];
-            $workingMessages[] = ['role' => 'tool_result', 'result' => $result];
+            $flushBatch();
         }
 
         $this->logger?->warning('Agent max iterations reached', ['max_iterations' => $limit]);
@@ -675,6 +694,29 @@ final readonly class AgentRunner
      * @param array<string, mixed> $arguments
      * @param array<string, mixed> $result
      */
+    private const MAX_TOOL_RESULT_BYTES = 24000;
+
+    private static function capToolResult(ToolResult $result): ToolResult
+    {
+        $encoded = $result->outputJson();
+        if (strlen($encoded) <= self::MAX_TOOL_RESULT_BYTES) {
+            return $result;
+        }
+        $snippet = mb_substr($encoded, 0, self::MAX_TOOL_RESULT_BYTES - 512);
+
+        return new ToolResult(
+            callId: $result->callId,
+            name: $result->name,
+            output: [
+                'truncated' => true,
+                'original_bytes' => strlen($encoded),
+                'excerpt' => $snippet,
+            ],
+            isUntrusted: $result->isUntrusted,
+            status: $result->status,
+        );
+    }
+
     private function recordAudit(
         ToolContext $context,
         string $toolName,

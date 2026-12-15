@@ -204,6 +204,17 @@ final readonly class ChatService
         if ($retryMessageId === null) {
             $this->chatRepository->startReply($userMessageId, $input->research);
         }
+        $replyCompleted = false;
+        register_shutdown_function(function () use (&$replyCompleted, $userMessageId): void {
+            if ($replyCompleted) {
+                return;
+            }
+            try {
+                $this->chatRepository->finishReply($userMessageId, false);
+            } catch (\Throwable) {
+                // Best-effort unlock if the worker exits abnormally (OOM / fatal error).
+            }
+        });
         $startNs = (int) hrtime(true);
         // Add assistant message
         try {
@@ -250,8 +261,10 @@ final readonly class ChatService
             $aiMessageId = $this->chatRepository->addMessage($input->chatId, 'assistant', $reply->text, $reply->images, $reply->kind);
             $this->recordUsage($aiMessageId, $apiModel, $reply);
             $this->chatRepository->finishReply($userMessageId, true);
+            $replyCompleted = true;
         } catch (\Throwable $e) {
             $this->chatRepository->finishReply($userMessageId, false);
+            $replyCompleted = true;
             $this->logReplyFailure('AI call failed', $e, $input->chatId, $input->userId, $selector);
             throw $e;
         }

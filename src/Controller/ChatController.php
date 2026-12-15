@@ -53,6 +53,7 @@ final readonly class ChatController
 
     public function addMessage(ServerRequestInterface $request, ResponseInterface $response, int $id): ResponseInterface
     {
+        @ignore_user_abort(true);
         $userId = (int)$request->getAttribute('userId');
         $data = (array)$request->getParsedBody();
         $input = $this->addChatMessageInputMapper->map($data, $id, $userId);
@@ -63,6 +64,7 @@ final readonly class ChatController
 
     public function retryMessage(ServerRequestInterface $request, ResponseInterface $response, int $id, int $messageId): ResponseInterface
     {
+        @ignore_user_abort(true);
         $userId = (int)$request->getAttribute('userId');
         $input = (new \App\Mapper\Chat\RetryMessageInputMapper())->map($id, $messageId, $userId);
         $result = $this->chatService->retryMessage($input);
@@ -72,6 +74,7 @@ final readonly class ChatController
 
     public function continueMessage(ServerRequestInterface $request, ResponseInterface $response, int $id, int $messageId): ResponseInterface
     {
+        @ignore_user_abort(true);
         $userId = (int)$request->getAttribute('userId');
         $input = (new \App\Mapper\Chat\RetryMessageInputMapper())->map($id, $messageId, $userId);
         $result = $this->chatService->continueMessage($input);
@@ -81,6 +84,7 @@ final readonly class ChatController
 
     public function decideAgentApproval(ServerRequestInterface $request, ResponseInterface $response, int $id): ResponseInterface
     {
+        @ignore_user_abort(true);
         $userId = (int)$request->getAttribute('userId');
         $data = (array)$request->getParsedBody();
         $decision = is_string($data['decision'] ?? null) ? $data['decision'] : '';

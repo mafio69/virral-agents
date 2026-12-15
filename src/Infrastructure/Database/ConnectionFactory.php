@@ -28,6 +28,11 @@ final class ConnectionFactory
         $pdo->exec('PRAGMA foreign_keys = ON;');
         // Serialize write transactions (BEGIN IMMEDIATE) instead of failing with SQLITE_BUSY.
         $pdo->exec('PRAGMA busy_timeout = 5000;');
+        if ($this->dbPath !== ':memory:') {
+            // WAL allows concurrent reads (e.g. delivery polling) while a long AI worker writes.
+            $pdo->exec('PRAGMA journal_mode = WAL;');
+            $pdo->exec('PRAGMA synchronous = NORMAL;');
+        }
 
         return $pdo;
     }

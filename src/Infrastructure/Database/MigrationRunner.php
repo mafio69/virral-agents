@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS chat_reply_attempts (
     message_id INTEGER PRIMARY KEY,
     research INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL CHECK (status IN ('running', 'failed', 'done')),
+    started_at INTEGER DEFAULT NULL,
     FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE
 );
 
@@ -206,6 +207,7 @@ SQL;
         $this->addColumnIfNotExists('chats', 'model', "TEXT DEFAULT '".\App\Infrastructure\AI\OvhModelDefaults::MODEL."'");
         $this->addColumnIfNotExists('chats', 'mode', "TEXT NOT NULL DEFAULT 'chat'");
         $this->addColumnIfNotExists('chat_messages', 'kind', "TEXT NOT NULL DEFAULT 'message'");
+        $this->addColumnIfNotExists('chat_reply_attempts', 'started_at', 'INTEGER DEFAULT NULL');
     }
 
     private function addColumnIfNotExists(string $table, string $column, string $definition): bool

@@ -463,3 +463,31 @@ test('text attachment preserves user prompt draft, composes payload and clears a
     assert.equal(controller.state.draft, '');
     assert.equal(controller.state.textAttachment, null);
 });
+
+test('auto-polling recovers a running reply after network abort without showing a red error', async () => {
+    let reads = 0;
+    const controller = new ChatController(fixture({
+        sendMessage: async () => { throw new ChatApiError('Offline', 0, 'app_unreachable'); },
+        getChat: async id => {
+            reads++;
+            if (reads < 3) {
+                return { ...chat(id), messages: [{ id: 1, role: 'user', content: 'Prasówka', reply_status: 'running' }] };
+            }
+            return { ...chat(id), messages: pair('Prasówka') };
+        },
+    }));
+    controller.pollDelaysMs = [5, 5, 5];
+    await controller.load();
+    controller.setDraft('Prasówka');
+    await controller.send();
+
+    assert.equal(controller.state.deliveryUncertain, true);
+    assert.equal(controller.state.error, '');
+    assert.match(controller.state.notice, /odbieram wynik/);
+
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.equal(controller.state.deliveryUncertain, false);
+    assert.equal(controller.state.messages.length, 2);
+    assert.equal(controller.state.notice, 'Odpowiedź jest już w rozmowie.');
+    assert.equal(controller.state.error, '');
+});

@@ -80,10 +80,15 @@ final readonly class ChatRepository
         }
     }
 
+    public const STALE_REPLY_TIMEOUT_SECONDS = 420;
+
     public function findMessagesByChatId(int $chatId): array
     {
         // Rolling upgrade: existing conversations remain usable before the CLI migration.
         $attempts = $this->hasReplyAttempts();
+        if ($attempts) {
+            $this->expireStaleRunningReplies();
+        }
         $stmt = $this->pdo->prepare(
             'SELECT m.id, m.chat_id, m.role, m.content, m.kind, m.created_at, i.data_url, '
             .($attempts ? 'a.status' : 'NULL').' AS reply_status FROM chat_messages m '
@@ -108,22 +113,55 @@ final readonly class ChatRepository
         return $this->pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'chat_reply_attempts'")->fetchColumn() !== false;
     }
 
-    public function startReply(int $messageId, bool $research): void
+    private function hasReplyAttemptStartedAt(): bool
+    {
+        $stmt = $this->pdo->query('PRAGMA table_info(chat_reply_attempts)');
+        $columns = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN, 1) : [];
+
+        return in_array('started_at', $columns, true);
+    }
+
+    public function expireStaleRunningReplies(?int $now = null): int
+    {
+        if (!$this->hasReplyAttempts() || !$this->hasReplyAttemptStartedAt()) {
+            return 0;
+        }
+        $cutoff = ($now ?? time()) - self::STALE_REPLY_TIMEOUT_SECONDS;
+        $stmt = $this->pdo->prepare(
+            "UPDATE chat_reply_attempts SET status = 'failed' WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?"
+        );
+        $stmt->execute([$cutoff]);
+
+        return $stmt->rowCount();
+    }
+
+    public function startReply(int $messageId, bool $research, ?int $startedAt = null): void
     {
         if (!$this->hasReplyAttempts()) {
+            return;
+        }
+        if ($this->hasReplyAttemptStartedAt()) {
+            $this->pdo->prepare("INSERT INTO chat_reply_attempts (message_id, research, status, started_at) VALUES (?, ?, 'running', ?)")
+                ->execute([$messageId, (int)$research, $startedAt ?? time()]);
             return;
         }
         $this->pdo->prepare("INSERT INTO chat_reply_attempts (message_id, research, status) VALUES (?, ?, 'running')")
             ->execute([$messageId, (int)$research]);
     }
 
-    public function claimRetry(int $messageId): bool
+    public function claimRetry(int $messageId, ?int $now = null): bool
     {
         if (!$this->hasReplyAttempts()) {
             throw new \App\Exception\ValidationException('Ponawianie wymaga migracji bazy przez CLI.');
         }
-        $query = $this->pdo->prepare("UPDATE chat_reply_attempts SET status = 'running' WHERE message_id = ? AND status = 'failed'");
-        $query->execute([$messageId]);
+        $this->expireStaleRunningReplies($now);
+        if ($this->hasReplyAttemptStartedAt()) {
+            $query = $this->pdo->prepare("UPDATE chat_reply_attempts SET status = 'running', started_at = ? WHERE message_id = ? AND status = 'failed'");
+            $query->execute([$now ?? time(), $messageId]);
+        } else {
+            $query = $this->pdo->prepare("UPDATE chat_reply_attempts SET status = 'running' WHERE message_id = ? AND status = 'failed'");
+            $query->execute([$messageId]);
+        }
         if ($query->rowCount() !== 1) {
             throw new \App\Exception\ValidationException('Odpowiedź jest nadal przetwarzana albo nie można jej ponowić. Sprawdź zapis rozmowy.');
         }

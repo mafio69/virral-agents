@@ -14,6 +14,8 @@ function deliveryFailureDetail(error) {
     return ' Błąd połączenia z aplikacją.';
 }
 
+const DELIVERY_POLL_DELAYS_MS = [2500, 4000, 6000];
+
 /**
  * Conversation state independent of the graphic design and the HTTP transport.
  * The view subscribes to updates and calls these methods for user actions.
@@ -27,6 +29,10 @@ export class ChatController {
         this.onChange = onChange;
         this.selectionVersion = 0;
         this.uncertainDelivery = null;
+        this.pollTimer = null;
+        this.pollAttempt = 0;
+        this.pollDelaysMs = DELIVERY_POLL_DELAYS_MS;
+        this.pollingDelivery = false;
         this.state = {
             chats: [], models: [], connections: initialConnections, selectedConnection: this.preferredConnection(initialConnections)?.id || '', modelsLoading: false, activeChat: null, messages: [], draft: '', images: [], textAttachment: null,
             selectedModel: '', authenticated: null, loading: false, busy: false,
@@ -170,11 +176,55 @@ export class ChatController {
         }
     }
 
+    clearDeliveryPoll() {
+        if (this.pollTimer !== null) {
+            clearTimeout(this.pollTimer);
+            this.pollTimer = null;
+        }
+        this.pollAttempt = 0;
+    }
+
+    scheduleDeliveryPoll() {
+        if (this.pollTimer !== null || !this.uncertainDelivery || !this.state.activeChat) {
+            return;
+        }
+        const delays = Array.isArray(this.pollDelaysMs) && this.pollDelaysMs.length > 0
+            ? this.pollDelaysMs
+            : DELIVERY_POLL_DELAYS_MS;
+        const delay = delays[Math.min(this.pollAttempt, delays.length - 1)];
+        this.pollAttempt++;
+        const version = this.selectionVersion;
+        const timer = setTimeout(() => {
+            this.pollTimer = null;
+            if (version !== this.selectionVersion || !this.uncertainDelivery || !this.state.activeChat || this.state.busy || this.pollingDelivery) {
+                return;
+            }
+            void this.pollDeliveryNow();
+        }, delay);
+        if (typeof timer?.unref === 'function') {
+            timer.unref();
+        }
+        this.pollTimer = timer;
+    }
+
+    async pollDeliveryNow() {
+        if (!this.uncertainDelivery || !this.state.activeChat || this.state.busy || this.pollingDelivery) {
+            return false;
+        }
+        this.pollingDelivery = true;
+        try {
+            return await this.reconcileDelivery();
+        } finally {
+            this.pollingDelivery = false;
+        }
+    }
+
     newChat() {
         if (this.state.busy) {
             return false;
         }
         this.selectionVersion++;
+        this.clearDeliveryPoll();
         this.uncertainDelivery = null;
         this.update({
             activeChat: null, messages: [], draft: '', images: [], textAttachment: null, loading: false, searchActivity: 'idle',
@@ -192,6 +242,7 @@ export class ChatController {
             return false;
         }
         const version = ++this.selectionVersion;
+        this.clearDeliveryPoll();
         this.update({ loading: true, error: '' });
         try {
             const chat = await this.api.getChat(id);
@@ -204,8 +255,11 @@ export class ChatController {
             this.update({
                 activeChat: chat, messages: chat.messages, selectedModel: chat.model || '',
                 draft: '', images: [], textAttachment: null, loading: false, deliveryUncertain: running, retryMessageId: this.retryableMessage(chat.messages),
-                notice: running ? 'Serwer nadal przetwarza tę wiadomość. Sprawdź zapis za chwilę.' : '', searchActivity: 'idle',
+                notice: running ? 'Serwer kończy przygotowywać odpowiedź — odbieram wynik…' : '', searchActivity: 'idle',
             });
+            if (running) {
+                this.scheduleDeliveryPoll();
+            }
             const namespace = chat.model?.split(':', 1)[0];
             const connection = namespace === 'db' ? 'zai'
                 : this.state.connections.some(item => item.id === namespace) ? namespace : 'ovh';
@@ -308,6 +362,7 @@ export class ChatController {
                     matches(previous)));
             const running = saved && !answered && chat.messages.some(message => matches(message) && message.reply_status === 'running');
             if (!running) {
+                this.clearDeliveryPoll();
                 this.uncertainDelivery = null;
             }
             this.update({
@@ -316,16 +371,20 @@ export class ChatController {
                 draft: saved ? '' : this.state.draft,
                 images: saved ? [] : this.state.images,
                 textAttachment: saved ? null : this.state.textAttachment,
-                error: answered ? '' : saved ? this.state.error || 'Wiadomość została zapisana, ale model nie odpowiedział.' : this.state.error,
-                notice: running ? 'Serwer nadal przetwarza tę wiadomość. Sprawdź zapis za chwilę.' : answered ? 'Odpowiedź jest już w rozmowie.' : saved
+                error: answered || running ? '' : saved ? this.state.error || 'Wiadomość została zapisana, ale model nie odpowiedział.' : this.state.error,
+                notice: running ? 'Połączenie zostało przerwane, ale serwer kończy przygotowywać odpowiedź — odbieram wynik…' : answered ? 'Odpowiedź jest już w rozmowie.' : saved
                     ? this.retryableMessage(chat.messages) ? 'Użyj przycisku Ponów.' : 'Nie ma potwierdzonego stanu tej próby. Ponowienie jest niedostępne.' : 'Wiadomość nie została zapisana. Możesz wysłać ją ponownie.',
             });
+            if (running) {
+                this.scheduleDeliveryPoll();
+            }
             return true;
         } catch {
             this.update({
                 deliveryUncertain: true,
                 notice: 'Sprawdź zapis rozmowy przed ponownym wysłaniem wiadomości.',
             });
+            this.scheduleDeliveryPoll();
             return false;
         }
     }

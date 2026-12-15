@@ -1,4 +1,4 @@
-import { aiFailureMessage } from './chat-api.js?v=20261025-clear';
+import { aiFailureMessage } from './chat-api.js?v=20261215-audit-e4';
 import { isInlineImage } from './chat-images.js?v=20261013-6';
 
 function deliveryFailureDetail(error) {

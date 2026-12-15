@@ -101,7 +101,6 @@ final class AnthropicProviderTest extends TestCase
     {
         foreach ([
             [$this->response(['data' => 'invalid'])],
-            [$this->response(['data' => [['id' => 'invalid/model']]])],
             [$this->response(['data' => [], 'has_more' => true, 'last_id' => 'repeat']), $this->response(['data' => [], 'has_more' => true, 'last_id' => 'repeat'])],
         ] as $responses) {
             try {
@@ -111,6 +110,8 @@ final class AnthropicProviderTest extends TestCase
                 self::assertSame('invalid_response', $error->reason);
             }
         }
+        // Unusual model IDs are skipped instead of poisoning the entire catalogue (P1.2).
+        self::assertSame([], $this->provider([$this->response(['data' => [['id' => 'invalid/model']], 'has_more' => false])])->listModels());
     }
 
     public function testNonTextOutputIsNotExecutedOrReturnedAsAnswer(): void

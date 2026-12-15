@@ -57,11 +57,17 @@ final readonly class ProviderTransport
             } catch (RequestException $error) {
                 $status = $error->getResponse()?->getStatusCode() ?? 0;
                 if ($this->isTransientStatus($status) && $attempt < $this->maxTransientRetries) {
-                    $this->sleepBeforeRetry();
+                    $retryAfter = $error->getResponse()?->getHeaderLine('Retry-After');
+                    $this->sleepBeforeRetry($attempt, $retryAfter !== '' ? $retryAfter : null);
                     continue;
                 }
-                throw new AiConnectionException($this->isTimeout($error->getHandlerContext()) ? 'provider_timeout' : $this->reason($status));
+                $diagnostics = $status > 0 ? ['upstream_status' => $status] : [];
+                throw new AiConnectionException($this->isTimeout($error->getHandlerContext()) ? 'provider_timeout' : $this->reason($status), $diagnostics);
             } catch (ConnectException $error) {
+                if (!$this->isTimeout($error->getHandlerContext()) && $attempt < min(1, $this->maxTransientRetries)) {
+                    $this->sleepBeforeRetry($attempt);
+                    continue;
+                }
                 throw new AiConnectionException($this->isTimeout($error->getHandlerContext()) ? 'provider_timeout' : 'connection_failed');
             } catch (GuzzleException) {
                 throw new AiConnectionException('connection_failed');
@@ -69,13 +75,14 @@ final readonly class ProviderTransport
 
             $status = $response->getStatusCode();
             if ($this->isTransientStatus($status) && $attempt < $this->maxTransientRetries) {
+                $retryAfter = $response->getHeaderLine('Retry-After');
                 $response->getBody()->close();
-                $this->sleepBeforeRetry();
+                $this->sleepBeforeRetry($attempt, $retryAfter !== '' ? $retryAfter : null);
                 continue;
             }
             if ($status < 200 || $status >= 300) {
                 $response->getBody()->close();
-                throw new AiConnectionException($this->reason($status));
+                throw new AiConnectionException($this->reason($status), ['upstream_status' => $status]);
             }
             break;
         }
@@ -107,6 +114,7 @@ final readonly class ProviderTransport
     private function reason(int $status): string
     {
         return match ($status) {
+            400 => 'provider_bad_request',
             401, 403 => 'provider_auth',
             404 => 'model_unavailable',
             402, 429 => 'provider_limit',
@@ -117,14 +125,23 @@ final readonly class ProviderTransport
 
     private function isTransientStatus(int $status): bool
     {
-        return $status === 502 || $status === 503;
+        return in_array($status, [429, 500, 502, 503, 504, 529], true);
     }
 
-    private function sleepBeforeRetry(): void
+    private function sleepBeforeRetry(int $attempt, ?string $retryAfterHeader = null): void
     {
-        if ($this->retryDelayMs > 0) {
-            usleep($this->retryDelayMs * 1000);
+        if ($this->retryDelayMs <= 0) {
+            return;
         }
+        $delayMs = min(5000, $this->retryDelayMs * (2 ** $attempt));
+        if ($retryAfterHeader !== null && preg_match('/^\d+$/', trim($retryAfterHeader)) === 1) {
+            $headerMs = ((int) trim($retryAfterHeader)) * 1000;
+            if ($headerMs > 0) {
+                $delayMs = min(5000, $headerMs);
+            }
+        }
+        $jitterMs = random_int(0, 250);
+        usleep(($delayMs + $jitterMs) * 1000);
     }
 
     private function isTimeout(array $handlerContext): bool

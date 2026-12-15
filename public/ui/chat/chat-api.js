@@ -7,6 +7,9 @@ const AI_ERRORS = {
     provider_limit: 'Dostawca AI zgłasza chwilowy limit zapytań. Spróbuj ponownie za chwilę.',
     connection_failed: 'Przepraszamy, nie udało się połączyć z dostawcą AI. Pracujemy nad jak najszybszym usunięciem problemu — spróbuj ponownie za chwilę.',
     invalid_response: 'Przepraszamy, dostawca AI nie zwrócił poprawnej odpowiedzi. Spróbuj ponownie za chwilę.',
+    output_limit: 'Model osiągnął limit długości odpowiedzi (output_limit). Poproś o krótsze podsumowanie albo podziel zadanie na etapy.',
+    content_blocked: 'Dostawca AI zablokował odpowiedź ze względów bezpieczeństwa treści.',
+    provider_bad_request: 'Dostawca AI odrzucił żądanie (błąd formatu zapytania). Spróbuj rozpocząć nową rozmowę lub zmienić model.',
 };
 export function aiFailureMessage(error) {
     return Object.hasOwn(AI_ERRORS, error?.reason) ? AI_ERRORS[error.reason] : '';

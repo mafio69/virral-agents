@@ -107,7 +107,7 @@ return function (ContainerBuilder $containerBuilder) {
                     $c->get('settings')['deepseek']['base_url'] ?? \App\Infrastructure\AI\DeepSeekProvider::BASE_URI,
                     $c->get('settings')['deepseek']['key'] ?? '',
                 )),
-            ]);
+            ], cacheDir: dirname(__DIR__).'/var/cache');
         },
         \App\Infrastructure\AI\AiClientFactoryInterface::class => function (ContainerInterface $c) {
             $keyValue = $c->get('settings')['ai_registry']['key'];

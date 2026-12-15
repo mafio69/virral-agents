@@ -41,9 +41,9 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
         }
         $models = [];
         foreach ($data as $entry) {
-            $id = $entry['id'] ?? null;
+            $id = is_array($entry) ? ($entry['id'] ?? null) : null;
             if (!is_string($id) || !preg_match('/^[a-zA-Z0-9._-]{1,150}$/D', $id)) {
-                throw new AiConnectionException('invalid_response');
+                continue;
             }
             // Responses supports current GPT and reasoning families, not media-only APIs.
             if (!preg_match('/^(?:gpt-(?:4o|4\.1|[5-9])|o[134](?:-|$))/', $id)

@@ -79,6 +79,7 @@ return function (App $app) {
         } catch (\App\Exception\AiConnectionException $e) {
             $logger->error('AI provider unavailable', [
                 'reason' => $e->reason,
+                ...($e->diagnostics !== [] ? ['diagnostics' => $e->diagnostics] : []),
                 ...$routeContext,
                 'origin' => basename($e->getFile()).':'.$e->getLine(),
             ]);

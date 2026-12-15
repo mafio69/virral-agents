@@ -47,7 +47,7 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
             foreach ($data as $entry) {
                 $id = is_array($entry) ? ($entry['id'] ?? null) : null;
                 if (!is_string($id) || !preg_match('/^claude-[a-zA-Z0-9._-]{1,150}$/D', $id)) {
-                    throw new AiConnectionException('invalid_response');
+                    continue;
                 }
                 if (($entry['lifecycle'] ?? '') === 'retired') {
                     continue;

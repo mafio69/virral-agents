@@ -375,6 +375,8 @@ final readonly class AgentRunner
             }
         }
 
+        $consecutiveValidationErrors = 0;
+
         for ($iteration = $startIteration; $iteration < $limit; $iteration++) {
             $budgetCrossedMidRun = $effectiveBudget > 0 && ($usedToday + $runTokens) >= $effectiveBudget;
             if ($budgetCrossedMidRun) {
@@ -423,13 +425,37 @@ final readonly class AgentRunner
             }
 
             $call = $stepReply->toolCall;
-            if (!$activeTools->has($call->name)) {
-                return new AiReply(
-                    'Przerwano wykonanie: model zażądał niedostępnego narzędzia.',
-                    usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
-                    tools: $toolEvents,
+            $validationError = is_string($call->metadata['validation_error'] ?? null) && $call->metadata['validation_error'] !== ''
+                ? $call->metadata['validation_error']
+                : (!$activeTools->has($call->name)
+                    ? sprintf('Narzędzie „%s” jest niedostępne w bieżącym kontekście.', $call->name)
+                    : null);
+            if ($validationError !== null) {
+                $consecutiveValidationErrors++;
+                if ($consecutiveValidationErrors > 2) {
+                    return new AiReply(
+                        'Przerwano wykonanie: model wielokrotnie wywołał narzędzie z błędnymi parametrami.',
+                        usage: $hasReportedUsage ? ['prompt_tokens' => $promptTotal, 'completion_tokens' => $completionTotal] : null,
+                        tools: $toolEvents,
+                        tainted: $tainted,
+                    );
+                }
+                $errorResult = new ToolResult(
+                    callId: $call->callId,
+                    name: $call->name,
+                    output: [
+                        'error' => 'invalid_tool_call',
+                        'message' => $validationError,
+                    ],
+                    isUntrusted: false,
+                    status: ToolResult::STATUS_ERROR,
                 );
+                $toolEvents[] = ['name' => $call->name, 'status' => ToolResult::STATUS_ERROR];
+                $workingMessages[] = ['role' => 'assistant_tool_call', 'call' => $call];
+                $workingMessages[] = ['role' => 'tool_result', 'result' => $errorResult];
+                continue;
             }
+            $consecutiveValidationErrors = 0;
 
             $tool = $activeTools->get($call->name);
             if ($tool->risk() === ToolRisk::ExternalRead) {

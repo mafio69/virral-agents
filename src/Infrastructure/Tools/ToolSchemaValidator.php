@@ -27,20 +27,25 @@ final class ToolSchemaValidator
             throw new ValidationException(self::ERROR_MESSAGE);
         }
 
-        $this->validateObject($arguments, $schema);
-
-        return $arguments;
+        return $this->validateObject($arguments, $schema);
     }
 
     /**
      * @param array<string, mixed> $data
      * @param array<string, mixed> $schema
+     * @return array<string, mixed>
      */
-    private function validateObject(array $data, array $schema): void
+    private function validateObject(array $data, array $schema): array
     {
         $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         $required = is_array($schema['required'] ?? null) ? $schema['required'] : [];
         $additionalProperties = $schema['additionalProperties'] ?? false;
+
+        foreach ($data as $key => $value) {
+            if (is_string($key) && $value === null && !in_array($key, $required, true)) {
+                unset($data[$key]);
+            }
+        }
 
         foreach ($required as $key) {
             if (!is_string($key) || !array_key_exists($key, $data)) {
@@ -48,6 +53,7 @@ final class ToolSchemaValidator
             }
         }
 
+        $normalized = [];
         foreach ($data as $key => $value) {
             if (!is_string($key)) {
                 throw new ValidationException(self::ERROR_MESSAGE);
@@ -56,45 +62,45 @@ final class ToolSchemaValidator
                 if ($additionalProperties === false) {
                     throw new ValidationException(self::ERROR_MESSAGE);
                 }
+                $normalized[$key] = $value;
                 continue;
             }
             $propSchema = $properties[$key];
             if (!is_array($propSchema)) {
                 throw new ValidationException(self::ERROR_MESSAGE);
             }
-            $this->validateValue($value, $propSchema);
+            $normalized[$key] = $this->validateValue($value, $propSchema);
         }
+
+        return $normalized;
     }
 
     /** @param array<string, mixed> $schema */
-    private function validateValue(mixed $value, array $schema): void
+    private function validateValue(mixed $value, array $schema): mixed
     {
         $type = $schema['type'] ?? null;
 
         if ($type === 'string') {
             $this->validateString($value, $schema);
-            return;
+            return $value;
         }
         if ($type === 'integer') {
-            $this->validateInteger($value, $schema);
-            return;
+            return $this->validateInteger($value, $schema);
         }
         if ($type === 'boolean') {
             if (!is_bool($value)) {
                 throw new ValidationException(self::ERROR_MESSAGE);
             }
-            return;
+            return $value;
         }
         if ($type === 'array') {
-            $this->validateArray($value, $schema);
-            return;
+            return $this->validateArray($value, $schema);
         }
         if ($type === 'object') {
             if (!is_array($value) || ($value !== [] && array_is_list($value))) {
                 throw new ValidationException(self::ERROR_MESSAGE);
             }
-            $this->validateObject($value, $schema);
-            return;
+            return $this->validateObject($value, $schema);
         }
 
         throw new ValidationException(self::ERROR_MESSAGE);
@@ -119,8 +125,13 @@ final class ToolSchemaValidator
     }
 
     /** @param array<string, mixed> $schema */
-    private function validateInteger(mixed $value, array $schema): void
+    private function validateInteger(mixed $value, array $schema): int
     {
+        if (is_string($value) && preg_match('/^-?\d+$/', trim($value)) === 1) {
+            $value = (int) trim($value);
+        } elseif (is_float($value) && is_finite($value) && floor($value) === $value) {
+            $value = (int) $value;
+        }
         if (!is_int($value)) {
             throw new ValidationException(self::ERROR_MESSAGE);
         }
@@ -133,10 +144,15 @@ final class ToolSchemaValidator
         if (isset($schema['enum']) && is_array($schema['enum']) && !in_array($value, $schema['enum'], true)) {
             throw new ValidationException(self::ERROR_MESSAGE);
         }
+
+        return $value;
     }
 
-    /** @param array<string, mixed> $schema */
-    private function validateArray(mixed $value, array $schema): void
+    /**
+     * @param array<string, mixed> $schema
+     * @return list<mixed>
+     */
+    private function validateArray(mixed $value, array $schema): array
     {
         if (!is_array($value) || !array_is_list($value)) {
             throw new ValidationException(self::ERROR_MESSAGE);
@@ -149,9 +165,13 @@ final class ToolSchemaValidator
             throw new ValidationException(self::ERROR_MESSAGE);
         }
         if (isset($schema['items']) && is_array($schema['items'])) {
+            $normalized = [];
             foreach ($value as $item) {
-                $this->validateValue($item, $schema['items']);
+                $normalized[] = $this->validateValue($item, $schema['items']);
             }
+            return $normalized;
         }
+
+        return $value;
     }
 }

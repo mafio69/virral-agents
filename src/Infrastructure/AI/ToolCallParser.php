@@ -6,7 +6,6 @@ namespace App\Infrastructure\AI;
 
 use App\Dto\Agent\ToolCall;
 use App\Dto\Agent\ToolResult;
-use App\Exception\AiConnectionException;
 use App\Exception\ValidationException;
 use App\Infrastructure\Tools\ToolRegistry;
 
@@ -16,20 +15,38 @@ final class ToolCallParser
     /** @param array<string, mixed> $metadata */
     public static function parse(ToolRegistry $tools, mixed $callId, mixed $name, mixed $rawArguments, array $metadata = []): ToolCall
     {
-        if (!is_string($name) || trim($name) === '' || !$tools->has($name)) {
-            throw new AiConnectionException('invalid_response');
-        }
         $normalizedId = is_string($callId) && trim($callId) !== ''
             ? trim($callId)
             : 'call_'.bin2hex(random_bytes(8));
 
-        try {
-            $arguments = $tools->validateArguments($name, $rawArguments);
-        } catch (ValidationException) {
-            throw new AiConnectionException('invalid_response');
+        if (!is_string($name) || trim($name) === '') {
+            $metadata['validation_error'] = 'Brak poprawnej nazwy narzędzia.';
+            return new ToolCall($normalizedId, 'unknown_tool', [], $metadata);
         }
 
-        return new ToolCall($normalizedId, $name, $arguments, $metadata);
+        $toolName = trim($name);
+        if (!$tools->has($toolName)) {
+            $available = array_map(static fn (array $def): string => (string) ($def['name'] ?? ''), $tools->definitions());
+            $metadata['validation_error'] = sprintf(
+                'Narzędzie „%s” nie jest dostępne w tej sesji. Dostępne narzędzia: %s.',
+                $toolName,
+                $available !== [] ? implode(', ', $available) : 'brak',
+            );
+            return new ToolCall($normalizedId, $toolName, [], $metadata);
+        }
+
+        try {
+            $arguments = $tools->validateArguments($toolName, $rawArguments);
+        } catch (ValidationException $e) {
+            $metadata['validation_error'] = sprintf(
+                'Nieprawidłowe argumenty dla narzędzia „%s”: %s Popraw wywołanie zgodnie ze schematem.',
+                $toolName,
+                $e->getMessage(),
+            );
+            return new ToolCall($normalizedId, $toolName, [], $metadata);
+        }
+
+        return new ToolCall($normalizedId, $toolName, $arguments, $metadata);
     }
 
     /**

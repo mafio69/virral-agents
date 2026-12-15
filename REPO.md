@@ -101,6 +101,9 @@ Infrastructure: AI providers (OVH, Z.ai, OpenAI, Anthropic, Gemini), McpSearchCl
 
 ## Aktualizacja
 
+- **Redesign UI (styl Landing Page):** `public/ui/virral-tokens.css` jest źródłem prawdy dla kolorów, odstępów, kresek i fontów (`--bg-chat` `#fdfcfb`, `--bg-agents` `#f9efec`, `--bg-lore` `#f5ecdf`, ciemny motyw `body[data-theme="dark"]`). Aktywny tryb (`data-mode="chat|agents|lore"`) zaznaczany jest wyłącznie podkreśleniem. Pasek zasobów i tarcza `taint` w `/agents` są zwinięte pod ikonami z boku nagłówka; pomoc Markdown dostępna jest pod ikoną `h` w kółku przy polu wpisu.
+- **Budżet tokenów `AgentRunner`:** limit dzienny sprawdzany jest wyłącznie przed startem nowego przebiegu (wymagana rezerwa min. `10 000` tokenów lub 10% budżetu); przekroczenie limitu w trakcie już rozpoczętego przebiegu nigdy nie wyrzuca zebranej pracy, tylko wymusza natychmiastową turę syntezy końcowej bez dalszych narzędzi.
+
 ### Moi Agenci (`/agents`), rejestr narzędzi i pętla `AgentRunner`
 
 - Zakładka `/agents` (`public/ui/agents.html`) jest odizolowana od `/chat` i ogranicza wybór dostawców do listy `agent.allowed_providers` (`anthropic`, `google`, `openai`). Zawiera pasek zasobów (`/api/agent/resources`: zużycie tokenów z dziennego budżetu 200 000, przycisk `+50 000` na `/api/agent/budget/add`, limit akcji `Write` 15/dobę, szacowany dzienny koszt USD), zwijane chipy uprawnień (`ResizeObserver`), edytowalne zapisane prompty oraz szyfrowany *Dziennik akcji* (`/api/agent/audit`).

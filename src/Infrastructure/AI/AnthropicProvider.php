@@ -83,7 +83,7 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
         [$system, $conversation] = $this->formatMessages($messages);
         $body = $this->transport->request('POST', 'messages', [
             'model' => $model,
-            'max_tokens' => 8192,
+            'max_tokens' => 16384,
             'messages' => $conversation,
             ...($system !== [] ? ['system' => $system] : []),
             ...($hasTools ? ['tools' => $tools->anthropic(), 'tool_choice' => ['type' => 'auto', 'disable_parallel_tool_use' => true]] : []),
@@ -206,7 +206,7 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
         }
         $body = $this->transport->request('POST', 'messages', [
             'model' => $model ?? throw new AiConnectionException('model_unavailable'),
-            'max_tokens' => 8192, 'messages' => $conversation,
+            'max_tokens' => 16384, 'messages' => $conversation,
             ...($system !== [] ? ['system' => $system] : []),
             ...($web ? ['tools' => array_map(static fn (array $tool): array => ['name' => $tool['name'], 'description' => $tool['description'], 'input_schema' => $tool['parameters']], WebTools::definitions()), 'tool_choice' => ['type' => 'auto', 'disable_parallel_tool_use' => true]] : []),
         ]);

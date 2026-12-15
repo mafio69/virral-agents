@@ -71,7 +71,7 @@ final class DeepSeekProvider implements ChatProviderInterface, MultimodalClientI
         $hasTools = !$tools->isEmpty() && $this->supportsTools($model);
         $body = $this->transport->request('POST', 'chat/completions', [
             'model' => $model,
-            'messages' => ToolCallParser::toOpenAiChatMessages($messages),
+            'messages' => ToolCallParser::toOpenAiChatMessages(MessageRoleNormalizer::normalize($messages)),
             'max_tokens' => 8192,
             ...($hasTools ? ['tools' => $tools->compat(), 'parallel_tool_calls' => false] : []),
         ]);
@@ -113,7 +113,7 @@ final class DeepSeekProvider implements ChatProviderInterface, MultimodalClientI
     {
         $body = $this->transport->request('POST', 'chat/completions', [
             'model' => $model ?? throw new AiConnectionException('model_unavailable'),
-            'messages' => $messages, 'max_tokens' => 8192,
+            'messages' => MessageRoleNormalizer::normalize($messages), 'max_tokens' => 8192,
             ...($web ? ['tools' => WebTools::compat(), 'parallel_tool_calls' => false] : []),
         ]);
         if (isset($body['error'])) {

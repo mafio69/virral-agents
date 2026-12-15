@@ -179,34 +179,6 @@ final class OpenRouterProvider implements ChatProviderInterface, WebToolClientIn
      */
     private function normalizeMessages(array $messages): array
     {
-        $normalized = [];
-        foreach ($messages as $message) {
-            $role = $message['role'] ?? null;
-            if (!is_string($role)) {
-                $normalized[] = $message;
-                continue;
-            }
-            $lastIndex = count($normalized) - 1;
-            if ($lastIndex >= 0
-                && ($normalized[$lastIndex]['role'] ?? null) === $role
-                && in_array($role, ['system', 'developer', 'user', 'assistant'], true)
-                && !isset($normalized[$lastIndex]['tool_calls'])
-                && !isset($message['tool_calls'])) {
-                $normalized[$lastIndex]['content'] = $this->mergeContent($normalized[$lastIndex]['content'], $message['content']);
-                continue;
-            }
-            $normalized[] = $message;
-        }
-        return $normalized;
-    }
-
-    private function mergeContent(string|array $first, string|array $second): string|array
-    {
-        if (is_string($first) && is_string($second)) {
-            return $first."\n\n".$second;
-        }
-        $firstParts = is_string($first) ? [['type' => 'text', 'text' => $first]] : $first;
-        $secondParts = is_string($second) ? [['type' => 'text', 'text' => $second]] : $second;
-        return [...$firstParts, ...$secondParts];
+        return MessageRoleNormalizer::normalize($messages);
     }
 }

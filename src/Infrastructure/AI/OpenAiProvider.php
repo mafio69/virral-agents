@@ -68,12 +68,21 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
 
     public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
     {
+        $messages = MessageRoleNormalizer::normalize($messages);
         $hasTools = !$tools->isEmpty();
         $input = [];
         foreach ($messages as $message) {
             $role = $message['role'] ?? null;
             if ($role === 'assistant_tool_call' && ($message['call'] ?? null) instanceof ToolCall) {
                 $call = $message['call'];
+                $reasoningItems = $call->metadata['reasoning_items'] ?? null;
+                if (is_array($reasoningItems)) {
+                    foreach ($reasoningItems as $reasoningItem) {
+                        if (is_array($reasoningItem) && ($reasoningItem['type'] ?? null) === 'reasoning') {
+                            $input[] = $reasoningItem;
+                        }
+                    }
+                }
                 $input[] = [
                     'type' => 'function_call',
                     'call_id' => $call->callId,
@@ -108,6 +117,7 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
             'model' => $model,
             'input' => $input,
             'store' => false,
+            'include' => ['reasoning.encrypted_content'],
             'max_output_tokens' => 16384,
             ...($hasTools ? ['tools' => $tools->responses(), 'parallel_tool_calls' => false] : []),
         ]);
@@ -116,10 +126,20 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
         }
         $usage = is_array($body['usage'] ?? null) ? $body['usage'] : null;
         $text = [];
+        $reasoningItems = [];
+        $refusalSeen = false;
         foreach ($body['output'] ?? [] as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            if (($item['type'] ?? '') === 'reasoning') {
+                $reasoningItems[] = $item;
+                continue;
+            }
             if ($hasTools && ($item['type'] ?? '') === 'function_call') {
+                $metadata = $reasoningItems !== [] ? ['reasoning_items' => $reasoningItems] : [];
                 return new AgentModelReply(
-                    toolCall: ToolCallParser::parse($tools, $item['call_id'] ?? $item['id'] ?? null, $item['name'] ?? null, $item['arguments'] ?? null),
+                    toolCall: ToolCallParser::parse($tools, $item['call_id'] ?? $item['id'] ?? null, $item['name'] ?? null, $item['arguments'] ?? null, $metadata),
                     usage: $usage,
                 );
             }
@@ -130,10 +150,19 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
                 if (($part['type'] ?? '') === 'output_text' && is_string($part['text'] ?? null)) {
                     $text[] = $part['text'];
                 }
+                if (($part['type'] ?? '') === 'refusal') {
+                    $refusalSeen = true;
+                }
             }
         }
         $result = implode("\n", $text);
         if (trim($result) === '') {
+            if ($refusalSeen) {
+                throw new AiConnectionException('content_blocked');
+            }
+            if (($body['status'] ?? null) === 'incomplete' && ($body['incomplete_details']['reason'] ?? null) === 'max_output_tokens') {
+                throw new AiConnectionException('output_limit');
+            }
             throw new AiConnectionException('invalid_response');
         }
 
@@ -142,6 +171,7 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
 
     private function reply(array $messages, ?string $model, bool $web): \App\Dto\AI\AiReply
     {
+        $messages = MessageRoleNormalizer::normalize($messages);
         $input = [];
         foreach ($messages as $message) {
             $content = $message['content'];
@@ -164,6 +194,7 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
         }
         $usage = is_array($body['usage'] ?? null) ? $body['usage'] : null;
         $text = [];
+        $refusalSeen = false;
         foreach ($body['output'] ?? [] as $item) {
             if ($web && ($item['type'] ?? '') === 'function_call') {
                 return new \App\Dto\AI\AiReply('', webRequest: WebTools::request($item['name'] ?? '', $item['arguments'] ?? null), usage: $usage);
@@ -175,10 +206,19 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
                 if (($part['type'] ?? '') === 'output_text' && is_string($part['text'] ?? null)) {
                     $text[] = $part['text'];
                 }
+                if (($part['type'] ?? '') === 'refusal') {
+                    $refusalSeen = true;
+                }
             }
         }
         $result = implode("\n", $text);
         if (trim($result) === '' || isset($body['error'])) {
+            if ($refusalSeen) {
+                throw new AiConnectionException('content_blocked');
+            }
+            if (($body['status'] ?? null) === 'incomplete' && ($body['incomplete_details']['reason'] ?? null) === 'max_output_tokens') {
+                throw new AiConnectionException('output_limit');
+            }
             throw new AiConnectionException('invalid_response');
         }
         return new \App\Dto\AI\AiReply($result, usage: $usage);

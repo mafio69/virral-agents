@@ -81,6 +81,7 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
     {
         $hasTools = !$tools->isEmpty();
         [$system, $conversation] = $this->formatMessages($messages);
+        $conversation = MessageRoleNormalizer::mergeTurnBlocks($conversation, 'content');
         $body = $this->transport->request('POST', 'messages', [
             'model' => $model,
             'max_tokens' => 16384,
@@ -118,6 +119,7 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
      */
     private function formatMessages(array $messages): array
     {
+        $messages = MessageRoleNormalizer::normalize($messages);
         $system = [];
         $conversation = [];
         foreach ($messages as $message) {
@@ -172,11 +174,12 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
             }
         }
 
-        return [$system, $conversation];
+        return [$system, MessageRoleNormalizer::mergeTurnBlocks($conversation, 'content')];
     }
 
     private function reply(array $messages, ?string $model, bool $web): \App\Dto\AI\AiReply
     {
+        $messages = MessageRoleNormalizer::normalize($messages);
         $system = [];
         $conversation = [];
         foreach ($messages as $message) {
@@ -204,6 +207,7 @@ final class AnthropicProvider implements ChatProviderInterface, WebToolClientInt
                 throw new AiConnectionException('invalid_response');
             }
         }
+        $conversation = MessageRoleNormalizer::mergeTurnBlocks($conversation, 'content');
         $body = $this->transport->request('POST', 'messages', [
             'model' => $model ?? throw new AiConnectionException('model_unavailable'),
             'max_tokens' => 16384, 'messages' => $conversation,

@@ -183,14 +183,18 @@ final class GeminiProviderTest extends TestCase
 
     public function testBlockedMissingAndNonTextResponsesAreRejected(): void
     {
-        foreach ([['promptFeedback' => ['blockReason' => 'SAFETY']], ['candidates' => []],
-            ['candidates' => [['finishReason' => 'SAFETY', 'content' => ['parts' => [['text' => 'blocked']]]]]],
-            ['candidates' => [['content' => ['parts' => [['functionCall' => ['name' => 'ignored']]]]]]]] as $body) {
+        $cases = [
+            [['promptFeedback' => ['blockReason' => 'SAFETY']], 'content_blocked'],
+            [['candidates' => []], 'invalid_response'],
+            [['candidates' => [['finishReason' => 'SAFETY', 'content' => ['parts' => [['text' => 'blocked']]]]]], 'content_blocked'],
+            [['candidates' => [['content' => ['parts' => [['functionCall' => ['name' => 'ignored']]]]]]], 'invalid_response'],
+        ];
+        foreach ($cases as [$body, $expectedReason]) {
             try {
                 $this->provider([$this->response($body)])->generate([['role' => 'user', 'content' => 'Fixture']], 'gemini-3-flash');
                 self::fail('Text answer required');
             } catch (AiConnectionException $error) {
-                self::assertSame('invalid_response', $error->reason);
+                self::assertSame($expectedReason, $error->reason);
             }
         }
     }

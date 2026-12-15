@@ -104,6 +104,7 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         if (!preg_match('/^gemini-[a-zA-Z0-9._-]{1,150}$/D', $model)) {
             throw new AiConnectionException('model_unavailable');
         }
+        $messages = MessageRoleNormalizer::normalize($messages);
         $imageOutput = self::generatesImages($model);
         $hasTools = !$tools->isEmpty() && !$imageOutput;
         $contents = [];
@@ -123,13 +124,23 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                     $fnCall['id'] = $call->metadata['provider_call_id'];
                     $providerCallIds[$call->callId] = $call->metadata['provider_call_id'];
                 }
+                $modelParts = [];
+                $thoughtParts = $call->metadata['thought_parts'] ?? null;
+                if (is_array($thoughtParts)) {
+                    foreach ($thoughtParts as $thoughtPart) {
+                        if (is_array($thoughtPart)) {
+                            $modelParts[] = $thoughtPart;
+                        }
+                    }
+                }
                 $part = ['functionCall' => $fnCall];
                 if (is_string($call->metadata['thought_signature'] ?? null) && $call->metadata['thought_signature'] !== '') {
                     $part['thoughtSignature'] = $call->metadata['thought_signature'];
                 }
+                $modelParts[] = $part;
                 $contents[] = [
                     'role' => 'model',
-                    'parts' => [$part],
+                    'parts' => $modelParts,
                 ];
                 continue;
             }
@@ -184,6 +195,10 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 throw new AiConnectionException('invalid_response');
             }
         }
+        $contents = MessageRoleNormalizer::mergeTurnBlocks($contents, 'parts');
+        if ($imageOutput && !$tools->isEmpty()) {
+            $system[] = ['text' => 'Uwaga: wybrany model generowania obrazów nie ma dostępu do narzędzi aplikacji (Kalendarz, Gmail, Todoist, Home Assistant). Generuj maksymalnie jeden obraz na odpowiedź i poinformuj użytkownika, jeśli pytanie wymaga narzędzi.'];
+        }
         $declarations = array_map(static function (array $tool): array {
             unset($tool['parameters']['additionalProperties']);
             return $tool;
@@ -198,11 +213,17 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
             ...($hasTools ? ['tools' => [['functionDeclarations' => $declarations]]] : []),
             ...(!$hasTools && $hasToolHistory ? ['toolConfig' => ['functionCallingConfig' => ['mode' => 'NONE']]] : []),
         ], maxResponseBytes: $imageOutput ? 12582912 : 4194304);
-        if (isset($body['error']) || isset($body['promptFeedback']['blockReason'])) {
+        if (isset($body['error'])) {
             throw new AiConnectionException('invalid_response');
+        }
+        if (isset($body['promptFeedback']['blockReason'])) {
+            throw new AiConnectionException('content_blocked');
         }
         $candidate = $body['candidates'][0] ?? [];
         $finishReason = $candidate['finishReason'] ?? null;
+        if (in_array($finishReason, ['SAFETY', 'PROHIBITED_CONTENT', 'RECITATION', 'BLOCKLIST', 'SPII'], true)) {
+            throw new AiConnectionException('content_blocked');
+        }
         if ($finishReason !== null && $finishReason !== 'STOP' && !(!$imageOutput && $finishReason === 'MAX_TOKENS')) {
             throw new AiConnectionException('invalid_response');
         }
@@ -216,11 +237,17 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         }
         $text = [];
         $images = [];
+        $thoughtParts = [];
+        $lastThoughtSignature = null;
         foreach ($parts as $part) {
             if (!is_array($part)) {
                 throw new AiConnectionException('invalid_response');
             }
             if (($part['thought'] ?? false) === true) {
+                $thoughtParts[] = $part;
+                if (is_string($part['thoughtSignature'] ?? null) && $part['thoughtSignature'] !== '') {
+                    $lastThoughtSignature = $part['thoughtSignature'];
+                }
                 continue;
             }
             if ($hasTools && isset($part['functionCall'])) {
@@ -229,8 +256,14 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 }
                 $call = $part['functionCall'];
                 $metadata = [];
-                if (is_string($part['thoughtSignature'] ?? null) && $part['thoughtSignature'] !== '') {
-                    $metadata['thought_signature'] = $part['thoughtSignature'];
+                if ($thoughtParts !== []) {
+                    $metadata['thought_parts'] = $thoughtParts;
+                }
+                $signature = is_string($part['thoughtSignature'] ?? null) && $part['thoughtSignature'] !== ''
+                    ? $part['thoughtSignature']
+                    : $lastThoughtSignature;
+                if ($signature !== null) {
+                    $metadata['thought_signature'] = $signature;
                 }
                 $providerCallId = is_string($call['id'] ?? null) && $call['id'] !== '' ? $call['id'] : null;
                 if ($providerCallId !== null) {
@@ -275,6 +308,7 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         if ($model === null || !preg_match('/^gemini-[a-zA-Z0-9._-]{1,150}$/D', $model)) {
             throw new AiConnectionException('model_unavailable');
         }
+        $messages = MessageRoleNormalizer::normalize($messages);
         $contents = [];
         $system = [];
         foreach ($messages as $message) {
@@ -302,6 +336,7 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 throw new AiConnectionException('invalid_response');
             }
         }
+        $contents = MessageRoleNormalizer::mergeTurnBlocks($contents, 'parts');
         $imageOutput = self::generatesImages($model);
         $body = $this->transport->request('POST', 'models/'.$model.':generateContent', [
             'contents' => $contents, 'generationConfig' => ['maxOutputTokens' => 16384,
@@ -313,8 +348,15 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 return $tool;
             }, WebTools::definitions())]]] : []),
         ], maxResponseBytes: $imageOutput ? 12582912 : 4194304);
-        if (isset($body['error']) || isset($body['promptFeedback']['blockReason'])) {
+        if (isset($body['error'])) {
             throw new AiConnectionException('invalid_response');
+        }
+        if (isset($body['promptFeedback']['blockReason'])) {
+            throw new AiConnectionException('content_blocked');
+        }
+        $candidateFinishReason = $body['candidates'][0]['finishReason'] ?? null;
+        if (in_array($candidateFinishReason, ['SAFETY', 'PROHIBITED_CONTENT', 'RECITATION', 'BLOCKLIST', 'SPII'], true)) {
+            throw new AiConnectionException('content_blocked');
         }
         $text = [];
         $images = [];

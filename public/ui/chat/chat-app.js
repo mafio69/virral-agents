@@ -13,8 +13,63 @@ import { appendMessageTools, createApprovalCard, renderAuditEntries, renderAgent
 import { SavedPromptsStore, renderSavedPrompts, extractSearchQueriesFromPrompt } from './chat-prompts.js?v=20261213-research-1';
 import { renderMemoryEntries } from './chat-memory.js?v=20261208-my-agents-6';
 
-const pageMode = document.body?.dataset?.mode === 'agent' ? 'agent' : 'chat';
+const pageMode = (document.body?.dataset?.mode === 'agent' || document.body?.dataset?.mode === 'agents') ? 'agent' : 'chat';
 let cachedAgentResources = null;
+
+function applySavedTheme() {
+    const toggle = document.getElementById('theme-toggle');
+    let dark = false;
+    try {
+        dark = localStorage.getItem('virral_theme') === 'dark';
+    } catch {
+        dark = false;
+    }
+    if (dark) {
+        document.body.dataset.theme = 'dark';
+    } else {
+        delete document.body.dataset.theme;
+    }
+    if (toggle) {
+        toggle.textContent = dark ? 'Jasne tło' : 'Ciemne tło';
+        toggle.setAttribute('aria-pressed', String(dark));
+    }
+}
+applySavedTheme();
+document.getElementById('theme-toggle')?.addEventListener('click', () => {
+    const nextDark = document.body.dataset.theme !== 'dark';
+    try {
+        if (nextDark) {
+            localStorage.setItem('virral_theme', 'dark');
+        } else {
+            localStorage.removeItem('virral_theme');
+        }
+    } catch {
+        // Ignore storage errors.
+    }
+    applySavedTheme();
+});
+
+document.querySelectorAll('[data-mode-lore]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const isLore = document.body.dataset.mode === 'lore';
+        const baseMode = pageMode === 'agent' ? 'agents' : 'chat';
+        document.body.dataset.mode = isLore ? baseMode : 'lore';
+        document.querySelectorAll('.mode-tabs .mode-tab').forEach((tab) => {
+            if (isLore) {
+                const isCurrent = tab.getAttribute('href') === (pageMode === 'agent' ? '/agents' : '/chat');
+                if (isCurrent) {
+                    tab.setAttribute('aria-current', 'page');
+                } else {
+                    tab.removeAttribute('aria-current');
+                }
+            } else if (tab === button) {
+                tab.setAttribute('aria-current', 'page');
+            } else {
+                tab.removeAttribute('aria-current');
+            }
+        });
+    });
+});
 let agentResourcesLoaded = false;
 let lastPermsMeasuredWidth = 0;
 let permsResizeRaf = 0;

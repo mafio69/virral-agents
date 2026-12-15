@@ -432,4 +432,100 @@ final class AgentRunnerTest extends TestCase
             ['name' => WebFetchTool::NAME, 'status' => ToolResult::STATUS_OK],
         ], $reply->tools);
     }
+
+    public function testRefusesToStartWhenRemainingTokensBelowMinimumReserve(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE chat_usage (message_id INTEGER PRIMARY KEY, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, created_at TEXT)');
+        $repo = new ChatUsageRepository($pdo);
+        // Only 2 000 tokens remaining out of 200 000 (below 10 000 reserve).
+        $repo->save(1, 'gemini-2.5-flash', 190000, 8000);
+
+        $registry = new ToolRegistry([new TodoistFindTasksTool('tok')]);
+        $client = new class () implements AgentToolClientInterface {
+            public int $calls = 0;
+
+            public function generate(array $messages, ?string $model = null): string
+            {
+                return '';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+            {
+                $this->calls++;
+                return new AgentModelReply(text: 'Nie powinno się wykonać');
+            }
+        };
+
+        $runner = new AgentRunner($registry, maxIterations: 6, dailyTokenBudget: 200000, usageRepository: $repo);
+        $reply = $runner->runReadLoop($client, [['role' => 'user', 'content' => 'Zadania']], 'gemini-2.5-flash', new ToolContext(1));
+
+        self::assertSame(0, $client->calls);
+        self::assertStringContainsString('dzienny limit budżetu tokenów', $reply->text);
+    }
+
+    public function testFinishesWithSynthesisWhenBudgetCrossedMidRun(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE chat_usage (message_id INTEGER PRIMARY KEY, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, created_at TEXT)');
+        $repo = new ChatUsageRepository($pdo);
+        // 20 000 tokens remaining — enough to start (>= 10 000 reserve).
+        $repo->save(1, 'gemini-2.5-flash', 150000, 30000);
+
+        $todoistMock = new MockHandler([
+            new Response(200, [], json_encode([
+                ['id' => '7', 'content' => 'Ważne zadanie', 'priority' => 4],
+            ], JSON_THROW_ON_ERROR)),
+        ]);
+        $todoist = new TodoistFindTasksTool('tok', new Client(['handler' => HandlerStack::create($todoistMock), 'http_errors' => false]));
+        $registry = new ToolRegistry([$todoist]);
+
+        $client = new class () implements AgentToolClientInterface {
+            public int $calls = 0;
+            /** @var list<list<string>> */
+            public array $exposedHistory = [];
+
+            public function generate(array $messages, ?string $model = null): string
+            {
+                return '';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function generateWithToolCalls(array $messages, ToolRegistry $tools, string $model): AgentModelReply
+            {
+                $this->calls++;
+                $this->exposedHistory[] = array_map(static fn (array $d): string => $d['name'], $tools->definitions());
+                if ($this->calls === 1) {
+                    // Crosses the 200 000 daily budget mid-run (180 000 + 25 000 = 205 000).
+                    return new AgentModelReply(
+                        toolCall: new ToolCall('c1', TodoistFindTasksTool::NAME, ['filter' => 'today']),
+                        usage: ['prompt_tokens' => 20000, 'completion_tokens' => 5000],
+                    );
+                }
+
+                return new AgentModelReply(
+                    text: 'Masz 1 pilne zadanie: Ważne zadanie.',
+                    usage: ['prompt_tokens' => 4000, 'completion_tokens' => 500],
+                );
+            }
+        };
+
+        $runner = new AgentRunner($registry, maxIterations: 6, dailyTokenBudget: 200000, usageRepository: $repo);
+        $reply = $runner->runReadLoop($client, [['role' => 'user', 'content' => 'Zadania na dziś']], 'gemini-2.5-flash', new ToolContext(1));
+
+        self::assertSame(2, $client->calls);
+        // Second call must have tools stripped (forced synthesis), never aborting with an error.
+        self::assertSame([TodoistFindTasksTool::NAME], $client->exposedHistory[0]);
+        self::assertSame([], $client->exposedHistory[1]);
+        self::assertSame('Masz 1 pilne zadanie: Ważne zadanie.', $reply->text);
+    }
 }

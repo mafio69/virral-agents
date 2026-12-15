@@ -109,9 +109,11 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         $contents = [];
         $system = [];
         $providerCallIds = [];
+        $hasToolHistory = false;
         foreach ($messages as $message) {
             $role = $message['role'] ?? null;
             if ($role === 'assistant_tool_call' && ($message['call'] ?? null) instanceof ToolCall) {
+                $hasToolHistory = true;
                 $call = $message['call'];
                 $fnCall = [
                     'name' => $call->name,
@@ -132,6 +134,7 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
                 continue;
             }
             if ($role === 'tool_result' && ($message['result'] ?? null) instanceof ToolResult) {
+                $hasToolHistory = true;
                 $result = $message['result'];
                 $fnResponse = [
                     'name' => $result->name,
@@ -188,11 +191,12 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         $body = $this->transport->request('POST', 'models/'.$model.':generateContent', [
             'contents' => $contents,
             'generationConfig' => [
-                'maxOutputTokens' => 8192,
+                'maxOutputTokens' => 16384,
                 ...($imageOutput ? ['responseModalities' => ['TEXT', 'IMAGE']] : []),
             ],
             ...($system !== [] ? ['systemInstruction' => ['parts' => $system]] : []),
             ...($hasTools ? ['tools' => [['functionDeclarations' => $declarations]]] : []),
+            ...(!$hasTools && $hasToolHistory ? ['toolConfig' => ['functionCallingConfig' => ['mode' => 'NONE']]] : []),
         ], maxResponseBytes: $imageOutput ? 12582912 : 4194304);
         if (isset($body['error']) || isset($body['promptFeedback']['blockReason'])) {
             throw new AiConnectionException('invalid_response');
@@ -255,7 +259,12 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
             throw new AiConnectionException('invalid_response');
         }
         if (trim($result) === '' && $images === []) {
-            throw new AiConnectionException('invalid_response');
+            $reason = $finishReason === 'MAX_TOKENS' ? 'output_limit' : 'invalid_response';
+            throw new AiConnectionException($reason, [
+                'finish_reason' => is_string($finishReason) ? $finishReason : null,
+                'thoughts_tokens' => $body['usageMetadata']['thoughtsTokenCount'] ?? null,
+                'output_tokens' => $body['usageMetadata']['candidatesTokenCount'] ?? null,
+            ]);
         }
 
         return new AgentModelReply(text: $result, images: $images, usage: $usage);
@@ -295,7 +304,7 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
         }
         $imageOutput = self::generatesImages($model);
         $body = $this->transport->request('POST', 'models/'.$model.':generateContent', [
-            'contents' => $contents, 'generationConfig' => ['maxOutputTokens' => 8192,
+            'contents' => $contents, 'generationConfig' => ['maxOutputTokens' => 16384,
                 ...($imageOutput ? ['responseModalities' => ['TEXT', 'IMAGE']] : [])],
             ...($system !== [] ? ['systemInstruction' => ['parts' => $system]] : []),
             ...($web ? ['tools' => [['functionDeclarations' => array_map(static function (array $tool): array {
@@ -360,7 +369,12 @@ final class GeminiProvider implements ChatProviderInterface, MultimodalClientInt
             throw new AiConnectionException('invalid_response');
         }
         if (trim($result) === '' && $images === []) {
-            throw new AiConnectionException('invalid_response');
+            $reason = $finishReason === 'MAX_TOKENS' ? 'output_limit' : 'invalid_response';
+            throw new AiConnectionException($reason, [
+                'finish_reason' => is_string($finishReason) ? $finishReason : null,
+                'thoughts_tokens' => $body['usageMetadata']['thoughtsTokenCount'] ?? null,
+                'output_tokens' => $body['usageMetadata']['candidatesTokenCount'] ?? null,
+            ]);
         }
         return new \App\Dto\AI\AiReply($result, $images, usage: $usage);
     }

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-15 — Redesign UI w stylu Landing Page (Etapy 1–5) i brak przerywania odpowiedzi w połowie przez limit tokenów
+
+- **Redesign UI (`public/ui/virral-tokens.css`, `chat.html`, `agents.html`, `chat-research.css`, `chat-app.js`):**
+  - Wdrożono design system z `Design/141226` (3 odcienie bieli: `Czat` `#fdfcfb`, `Moi Agenci` `#f9efec`, `Lore` `#f5ecdf`, aktywne zakładki zaznaczane wyłącznie podkreśleniem, przyciski bez metalu i cieni, przełącznik `Ciemne tło` `body[data-theme="dark"]`).
+  - Na mobile (`390×844`) odchudzono górną belkę do 1 wiersza, zwinięto pasek zasobów pod ikonę z boku, zastąpiono bursztynowy baner małą ikoną tarczy z dymkiem, dodano ikonę `h` w kółku pomocy Markdown przy polu wpisu i 1-wierszowy pasek akcji (obszar czytania ~85% wysokości ekranu).
+  - Ujednolicono karty zgody `Allow`/`Deny` oraz wszystkie panele (Prompty, Pamięć, Dziennik akcji, Źródła WWW).
+- **Budżet tokenów bez marnowania zasobów (`AgentRunner`):** bramka budżetu działa wyłącznie przed startem przebiegu (z minimalną rezerwą `10 000` tokenów); jeśli rozpoczęty przebieg przekroczy dzienny budżet w trakcie, zamiast wyrzucać pracę błędem wymusza natychmiastową turę syntezy końcowej z zebranych danych.
+- **Zamknięci dostawcy AI (`GeminiProvider`, `AnthropicProvider`, `OpenAiProvider`):** podniesiono limit tokenów wyjścia z `8192` do `16384` u wszystkich 3 zamkniętych dostawców, dodano `toolConfig: NONE` w turze syntezy Gemini po wywołaniach narzędzi oraz rozróżnianie `output_limit` z diagnostyką przy pustej odpowiedzi z `MAX_TOKENS`.
+- **Testy i walidacja:** dodano 2 testy w `AgentRunnerTest` (`testRefusesToStartWhenRemainingTokensBelowMinimumReserve`, `testFinishesWithSynthesisWhenBudgetCrossedMidRun`); `composer lint` 0/251, `PHPUnit` 401/401 (1880 asercji), `composer validate --strict` OK, testy UI 143/143.
+
 ## 2026-12-13 (3) — Auto-research po 1. zgodzie w `/agents` (maks. 7 dodatkowych WWW), większe pole promptu (+50%) i limit 8000 znaków
 
 - **Auto-research po 1. zgodzie (`AgentRunner::runResearchLoop`, `WebSearchTool::executeLive`, `WebFetchTool::executeLive`, `ResearchReplyGenerator`, `ChatService`, `config/app.php`, `dependencies.php`):** w trybie *Moi Agenci* (`/agents`) pierwsze wyszukiwanie pozostaje w trybie ASK, natomiast po 1. zatwierdzeniu (gdy istnieją już źródła/decyzje WWW) agent może wykonać do **7** dodatkowych operacji `web_search`/`web_fetch` (`research_max_iterations = 8` — 7 wywołań + synteza) z twardą izolacją `tainted = true` (zero narzędzi `Write`/`Destructive`), ochroną SSRF (`PublicWebPageFetcher`) i audytem. W `/chat` bez zmian.

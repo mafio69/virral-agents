@@ -122,7 +122,7 @@ final class GeminiProviderTest extends TestCase
         self::assertCount(3, $body['contents']);
         self::assertSame('model', $body['contents'][1]['role']);
         self::assertSame(['mimeType' => 'image/webp', 'data' => 'YQ=='], $body['contents'][0]['parts'][1]['inlineData']);
-        self::assertSame(8192, $body['generationConfig']['maxOutputTokens']);
+        self::assertSame(16384, $body['generationConfig']['maxOutputTokens']);
         self::assertArrayNotHasKey('tools', $body);
         self::assertFalse($this->history[0]['options']['allow_redirects']);
     }
@@ -158,7 +158,7 @@ final class GeminiProviderTest extends TestCase
         // Thoughts are billed output tokens: both counters land in completion_tokens.
         self::assertSame(['prompt_tokens' => 120, 'completion_tokens' => 8704], $reply->usage);
         $body = json_decode((string)$this->history[0]['request']->getBody(), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame(8192, $body['generationConfig']['maxOutputTokens']);
+        self::assertSame(16384, $body['generationConfig']['maxOutputTokens']);
     }
 
     public function testTruncatedToolCallOnMaxTokensIsRejected(): void

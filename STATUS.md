@@ -9,9 +9,9 @@
 
 ---
 
-**Ostatnia aktualizacja:** 2026-12-13
-**Gałąź:** `develop` (`a56e358..21a34c1` na `origin/develop` + lokalny commit handoffu/statusu bez `push`; `master` i `origin/master` na `2c8ecd4` po PR #38).
-**Ostatnia walidacja (2026-12-13):** `composer lint` 0/251, `PHPUnit` 399/399 (1874 asercje), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 143/143.
+**Ostatnia aktualizacja:** 2026-12-15
+**Gałąź:** `develop` (scalone `feat/ui-landing-redesign` + poprawka budżetu tokenów `AgentRunner`; wypchnięte wyłącznie `origin/develop`).
+**Ostatnia walidacja (2026-12-15):** `composer lint` 0/251, `PHPUnit` 401/401 (1880 asercji), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 143/143.
 
 ## Gotowe (w develop)
 

@@ -108,7 +108,7 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
             'model' => $model,
             'input' => $input,
             'store' => false,
-            'max_output_tokens' => 8192,
+            'max_output_tokens' => 16384,
             ...($hasTools ? ['tools' => $tools->responses(), 'parallel_tool_calls' => false] : []),
         ]);
         if (isset($body['error'])) {
@@ -156,7 +156,7 @@ final class OpenAiProvider implements ChatProviderInterface, WebToolClientInterf
         }
         $body = $this->transport->request('POST', 'responses', [
             'model' => $model ?? throw new AiConnectionException('model_unavailable'),
-            'input' => $input, 'store' => false, 'max_output_tokens' => 8192,
+            'input' => $input, 'store' => false, 'max_output_tokens' => 16384,
             ...($web ? ['tools' => array_map(static fn (array $tool): array => ['type' => 'function', ...$tool], WebTools::definitions()), 'parallel_tool_calls' => false] : []),
         ]);
         if (isset($body['error'])) {

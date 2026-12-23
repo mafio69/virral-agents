@@ -1,4 +1,5 @@
-FROM php:8.4-fpm
+# Wersja przypięta: bin/deploy-prod.sh buduje obraz bez --pull, więc ruchomy tag 8.4-fpm mógłby zostać stary.
+FROM php:8.4.29-fpm
 
 RUN apt-get update && apt-get install -y \
     git \

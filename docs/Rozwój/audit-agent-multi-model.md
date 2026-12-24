@@ -9,20 +9,20 @@ Architektura (Controller → Mapper → DTO → Service → Repository, DI) nada
 a moduł `tasks` jest naturalnym pierwszym zestawem narzędzi. **Warunek wstępny:** domknięcie
 fundamentu multi-provider, który na `master` jest wdrożony połowicznie.
 
-## 1. Stan faktyczny vs `STATUS.md`
+## 1. Stan faktyczny vs `../../STATUS.md`
 
-`STATUS.md` oznacza etapy 4–9 jako zrobione, ale na `master`:
+`../../STATUS.md` oznacza etapy 4–9 jako zrobione, ale na `master`:
 
 | # | Problem | Gdzie | Skutek |
 |---|---|---|---|
-| 1 | Brak migracji `ai_urls`, `ai_providers`, `ai_models`, `chats.model_id` | `src/Infrastructure/Database/MigrationRunner.php` | Repozytoria AI rzucą „no such table” na prawdziwej bazie |
-| 2 | `openai-php/client` jest w `vendor/`, ale nie w `composer.json`/`composer.lock` | `composer.json`, `OpenAiCompatClient.php` | Czysty `composer install` w Dockerze → brak klasy `OpenAI` |
-| 3 | `AiClientFactory` nie zarejestrowana w DI; `ChatService` zależy od konkretnego `OvhAiClient` | `src/dependencies.php`, `src/Service/ChatService.php` | Kod multi-provider jest martwy |
-| 4 | Testy zakładają dwa różne schematy `chats` (`model_legacy`/`model_id` vs `model`) | `tests/ChatServiceTestCase.php` vs `tests/ChatServiceModelsTest.php` | Rozjazd testów z produkcją |
-| 5 | `/api/ai-models` pobiera modele z OVH na żywo; fallback na sztywno w kontrolerze | `src/Controller/ChatController.php` | Logika w kontrolerze |
-| 6 | `ChatService` sam tworzy klienta Guzzle | `src/Service/ChatService.php` | Infrastruktura w serwisie |
-| 7 | Test woła prawdziwe API OVH (skip przy braku sieci) | `tests/ChatServiceModelsTest.php` | Test zależny od sieci, fałszywie zielony |
-| 8 | Brak `docs/plan-multi-ai-providers.md`; branch `feature/multi-ai-providers` istnieje tylko lokalnie (nie na `origin`) | `STATUS.md` | Część pracy prawdopodobnie nie trafiła na `master` |
+| 1 | Brak migracji `ai_urls`, `ai_providers`, `ai_models`, `chats.model_id` | `../../src/Infrastructure/Database/MigrationRunner.php` | Repozytoria AI rzucą „no such table” na prawdziwej bazie |
+| 2 | `openai-php/client` jest w `../../vendor`, ale nie w `composer.json`/`composer.lock` | `../../composer.json`, `OpenAiCompatClient.php` | Czysty `composer install` w Dockerze → brak klasy `OpenAI` |
+| 3 | `AiClientFactory` nie zarejestrowana w DI; `ChatService` zależy od konkretnego `OvhAiClient` | `../../src/dependencies.php`, `src/Service/ChatService.php` | Kod multi-provider jest martwy |
+| 4 | Testy zakładają dwa różne schematy `chats` (`model_legacy`/`model_id` vs `model`) | `../../tests/ChatServiceTestCase.php` vs `tests/ChatServiceModelsTest.php` | Rozjazd testów z produkcją |
+| 5 | `/api/ai-models` pobiera modele z OVH na żywo; fallback na sztywno w kontrolerze | `../../src/Controller/ChatController.php` | Logika w kontrolerze |
+| 6 | `ChatService` sam tworzy klienta Guzzle | `../../src/Service/ChatService.php` | Infrastruktura w serwisie |
+| 7 | Test woła prawdziwe API OVH (skip przy braku sieci) | `../../tests/ChatServiceModelsTest.php` | Test zależny od sieci, fałszywie zielony |
+| 8 | Brak `docs/plan-multi-ai-providers.md`; branch `feature/multi-ai-providers` istnieje tylko lokalnie (nie na `origin`) | `../../STATUS.md` | Część pracy prawdopodobnie nie trafiła na `master` |
 
 ## 2. Blokery dla agenta
 
@@ -77,12 +77,12 @@ scaleniu poprzedniego; `[x]` w STATUS tylko po weryfikowalnym teście.
 | 5 | `ToolInterface`, `ToolRegistry`, jedno narzędzie tylko do odczytu `list_tasks` | zapis | test jednostkowy |
 | 6 | Synchroniczny `AgentRunner` (maks. 3 kroki, tylko odczyt), `agent_runs`/`agent_steps` | worker w tle | test pętli na atrapie klienta |
 | 7 | Narzędzia zapisujące z potwierdzeniem człowieka | — | testy własności danych |
-| 8 | Worker w tle jako usługa w `docker-compose.yml` | — | agent nie blokuje FPM |
+| 8 | Worker w tle jako usługa w `../../docker-compose.yml` | — | agent nie blokuje FPM |
 | 9 | (opcjonalnie) adapter Anthropic/Gemini, fallback | — | testy adapterów |
 
 ## Załącznik: środowisko lokalne (2026-09-30)
 
 Katalog projektu ma ACL z `other::---`. Worker nginx (uid 101, na hoście `messagebus`) nie miał
 dostępu → `stat() ... (13: Permission denied)` dla `/favicon.ico`. Dodano ACL:
-`u:101:x` na katalogu głównym, `u:101:rX` + domyślny ACL na `public/`. Rozwiązanie działa tylko
+`u:101:x` na katalogu głównym, `u:101:rX` + domyślny ACL na `../../public`. Rozwiązanie działa tylko
 lokalnie — na VPS docelowo obraz z `public/` w środku zamiast bind mounta.

@@ -1,6 +1,6 @@
 # AGENT-PLAN: od czatu do agenta z narzędziami
 
-Status: zatwierdzony przez właściciela (2026-12-05). Dokument nie zmienia kodu `src/`.
+Status: zatwierdzony przez właściciela (2026-12-05). Dokument nie zmienia kodu `../../src`.
 Stan wyjściowy: gałąź `feat/agent-tools-plan` (od `develop` @ 278fcfb), README v1.0.0, STATUS z 2026-11-22.
 
 ## 1. Cel
@@ -92,8 +92,8 @@ AgentRunner::step(runId):
 Zasady:
 - **Neutralne DTO:** `ToolCall` (`callId`, `name`, `arguments`) i `ToolResult` (`callId`, `name`, `output`, `isUntrusted`). Każdy dostawca tłumaczy je na własny format API (OpenAI Chat Completions: rola `tool` + `tool_call_id`; OpenAI Responses API: `function_call` / `function_call_output` z `call_id`; Anthropic: `tool_use` / `tool_result` z `tool_use_id`; Gemini: `functionCall` / `functionResponse`).
 - **Brak blokowania HTTP:** w trybie `interactive` (przeglądarka) `AgentRunner` zapisuje `waiting_approval` w SQLite i kończy żądanie HTTP; po kliknięciu `Allow`/`Deny` wznawia przebieg (analogicznie do `/continue`).
-- **Bezpieczeństwo crona:** `bin/agent-run.php` używa blokady wyłączności (lock), żeby kolejne uruchomienia crona nie nakładały się podczas oczekiwania na zgodę w Telegramie.
-- Limity (`max_iterations = 6`, `15` akcji `Write`/dobę, `150 000` tokenów/dobę) konfigurowane w `config/app.php` (nie zaszyte w kodzie).
+- **Bezpieczeństwo crona:** `../../bin/agent-run.php` używa blokady wyłączności (lock), żeby kolejne uruchomienia crona nie nakładały się podczas oczekiwania na zgodę w Telegramie.
+- Limity (`max_iterations = 6`, `15` akcji `Write`/dobę, `150 000` tokenów/dobę) konfigurowane w `../../config/app.php` (nie zaszyte w kodzie).
 - Jedno narzędzie na turę (jak dziś `disable_parallel_tool_use`) na start.
 
 ### 4.3 Polityka zgód
@@ -112,25 +112,25 @@ Zgoda dotyczy wyłącznie jednego konkretnego wywołania z konkretnymi argumenta
 - `ApprovalGatewayInterface` z implementacjami:
   - `BrowserApprovalGateway` (obecny przepływ stanowy w UI),
   - `TelegramApprovalGateway` — wychodzący HTTPS `getUpdates` (**long-polling**, zero otwartych portów na Optiplexie), przyciski `Allow`/`Deny`, ważność zgody 10 minut (po czasie = `Deny`).
-- Skrypt `bin/agent-run.php` uruchamiany z crona z nazwą zadania (z blokadą lock).
+- Skrypt `../../bin/agent-run.php` uruchamiany z crona z nazwą zadania (z blokadą lock).
 - Twarda identyfikacja właściciela po stałym `chat_id` Telegrama — wiadomości i kliknięcia z innych ID są odrzucane i logowane.
 
 ### 4.5 Narzędzia (kolejność wdrażania)
 
 1. `todoist_find_tasks` (`Read`), `todoist_add_task` (`Write`).
-2. `ha_get_state` (`Read`), `ha_call_service` (`Write`) — **osobne białe listy** w `config/app.php` (`ha.read_entities` oraz `ha.write_services`), z twardym, nieusuwalnym wykluczeniem w kodzie PHP domen krytycznych: zamki (`lock.*`), alarmy (`alarm_control_panel.*`), bramy/otwieranie (`cover.*` typu brama/garaż), oraz `shell_command.*`.
+2. `ha_get_state` (`Read`), `ha_call_service` (`Write`) — **osobne białe listy** w `../../config/app.php` (`ha.read_entities` oraz `ha.write_services`), z twardym, nieusuwalnym wykluczeniem w kodzie PHP domen krytycznych: zamki (`lock.*`), alarmy (`alarm_control_panel.*`), bramy/otwieranie (`cover.*` typu brama/garaż), oraz `shell_command.*`.
 3. `calendar_list_events` (`Read`).
 4. `github_*` — tylko odczyt (`Read`, `producesUntrustedData() = true` dla treści issue/PR).
 5. Poczta (`mail_*`): **wyłącznie odczyt** (`Read`, `producesUntrustedData() = true`) z twardą blokadą narzędzi `Write` i `Destructive` po odczycie (taint tracking). **Wysyłka poczty jest wyłączona.**
 
-Każde narzędzie: osobna klasa w `src/Infrastructure/Tools/`, własny klucz w środowisku (`.env` właściciela, wzorzec jak dla dostawców AI), minimalne uprawnienia tokena.
+Każde narzędzie: osobna klasa w `../../src/Infrastructure/Tools`, własny klucz w środowisku (`.env` właściciela, wzorzec jak dla dostawców AI), minimalne uprawnienia tokena.
 
 ## 5. Bezpieczeństwo (wymagania twarde)
 
 - **Prompt injection (taint tracking w kodzie):** treści z WWW, poczty i zewnętrznych zasobów (np. issue na GitHubie) są oznaczone jako `untrusted`. Po pierwszym ich odczycie w przebiegu `AgentRunner` automatycznie zdejmuje z listy narzędzi modelu wszystkie klasy `Write` i `Destructive` (twarda separacja ról: czytnik vs wykonawca wymuszana w PHP, nie w prompcie).
-- **Białe listy w kodzie PHP:** dozwolone narzędzia, encje i usługi HA sprawdzane wyłącznie w kodzie PHP przeciwko `config/app.php`, z twardą blokadą domen krytycznych HA.
-- **Sekrety:** wyłącznie ze środowiska procesu, nigdy w kontekście modelu, logach ani odpowiedziach (zgodnie z `AGENTS.md`).
-- **Limity dobowe i sesyjne (w `config/app.php`):**
+- **Białe listy w kodzie PHP:** dozwolone narzędzia, encje i usługi HA sprawdzane wyłącznie w kodzie PHP przeciwko `../../config/app.php`, z twardą blokadą domen krytycznych HA.
+- **Sekrety:** wyłącznie ze środowiska procesu, nigdy w kontekście modelu, logach ani odpowiedziach (zgodnie z `../../AGENTS.md`).
+- **Limity dobowe i sesyjne (w `../../config/app.php`):**
   - `max_iterations = 6` na przebieg,
   - maksymalnie `15` akcji `Write` na dobę (liczone w SQLite),
   - dzienny budżet `150 000` tokenów (liczony w SQLite; przy braku metryki `usage` od dostawcy stosowany jest konserwatywny szacunek ze znaków),
@@ -151,20 +151,20 @@ Każde narzędzie: osobna klasa w `src/Infrastructure/Tools/`, własny klucz w �
    - **Kryterium działania:** w `/chat` polecenie *„Dodaj w Todoist zadanie: Kupić kawę jutro”* nie zapisuje nic od razu, tylko wyświetla kartę `Allow / Deny`; po `Allow` zadanie pojawia się w Todoist i w *Dzienniku akcji agenta*, a po `Deny` w Todoist nic nie powstaje i dziennik notuje odmowę.
 
 3. **Etap 3 (`feat/agent-slice-3-telegram-cli`) — Pion bez przeglądarki (`cron` + zgody na telefonie w Telegramie):**
-   - **Przekrój:** komenda `bin/agent-run.php <zadanie>` z blokadą `flock` i konfiguracją zadań w `config/app.php` → `ApprovalGatewayInterface` (`BrowserApprovalGateway` + `TelegramApprovalGateway` z wychodzącym HTTPS `getUpdates` long-polling bez otwierania portów, przyciski `Allow`/`Deny`, stałe `TELEGRAM_CHAT_ID`, ważność 10 min → `Deny`) → zapis do tego samego szyfrowanego *Dziennika akcji* widocznego w `/chat` + testy `PHPUnit` na atrapie Telegram API i `flock`.
+   - **Przekrój:** komenda `bin/agent-run.php <zadanie>` z blokadą `flock` i konfiguracją zadań w `../../config/app.php` → `ApprovalGatewayInterface` (`BrowserApprovalGateway` + `TelegramApprovalGateway` z wychodzącym HTTPS `getUpdates` long-polling bez otwierania portów, przyciski `Allow`/`Deny`, stałe `TELEGRAM_CHAT_ID`, ważność 10 min → `Deny`) → zapis do tego samego szyfrowanego *Dziennika akcji* widocznego w `/chat` + testy `PHPUnit` na atrapie Telegram API i `flock`.
    - **Kryterium działania:** przy zamkniętej przeglądarce uruchomienie `php bin/agent-run.php ...` ze zleceniem dodania zadania wysyła prośbę `Allow / Deny` na telefon w Telegramie; po kliknięciu `Allow` skrypt kończy z kodem `0`, zadanie trafia do Todoist, a akcja jest widoczna w *Dzienniku akcji* w `/chat`.
 
 4. **Etap 4 (`feat/agent-slice-4-home-assistant`) — Pion Home Assistant: odczyt stanu i sterowanie w białej liście:**
-   - **Przekrój:** `ha_get_state` (`Read`) i `ha_call_service` (`Write`) z osobnymi białymi listami w `config/app.php` (`ha.read_entities`, `ha.write_services`), env `HA_URL` + `HA_TOKEN` oraz twardą, nieusuwalną blokadą w kodzie PHP dla domen krytycznych (`lock.*`, `alarm_control_panel.*`, `shell_command.*`, bramy w `cover.*`) → karta `Allow / Deny` dla encji/usługi w `/chat` i w Telegramie + testy `PHPUnit` (w tym `EnvNamesConsistencyTest`) i UI.
+   - **Przekrój:** `ha_get_state` (`Read`) i `ha_call_service` (`Write`) z osobnymi białymi listami w `../../config/app.php` (`ha.read_entities`, `ha.write_services`), env `HA_URL` + `HA_TOKEN` oraz twardą, nieusuwalną blokadą w kodzie PHP dla domen krytycznych (`lock.*`, `alarm_control_panel.*`, `shell_command.*`, bramy w `cover.*`) → karta `Allow / Deny` dla encji/usługi w `/chat` i w Telegramie + testy `PHPUnit` (w tym `EnvNamesConsistencyTest`) i UI.
    - **Kryterium działania:** odczyt czujnika z białej listy wraca od razu; włączenie dozwolonego światła po `Allow` fizycznie przełącza encję w HA; próba użycia zamka lub encji spoza listy jest blokowana w kodzie PHP przed wysłaniem żądania do HA i logowana w *Dzienniku akcji*.
 
 5. **Etap 5 (`feat/agent-slice-5-read-sources-taint`) — Pion źródeł zewnętrznych (`Kalendarz`, `GitHub`, `Poczta` tylko odczyt) + tarcza `taint tracking`:**
-   - **Przekrój:** narzędzia `Read`: `calendar_list_events`, `github_*` (`producesUntrustedData = true` dla issue/PR) i `mail_*` (**wyłącznie odczyt**, `producesUntrustedData = true`, zero narzędzi wysyłki) → fizyczne wycięcie narzędzi `Write`/`Destructive` przez `AgentRunner` po wczytaniu treści `untrusted` + widoczna etykieta *„Tryb tylko do odczytu (wczytano zewnętrzną treść)”* w UI czatu i *Dzienniku akcji* → `docs/AGENT.md` oraz aktualizacja `REPO.md`, `STATUS.md`, `CHANGELOG.md` + testy `PHPUnit` (w tym test próby prompt injection w treści maila/issue) i UI.
+   - **Przekrój:** narzędzia `Read`: `calendar_list_events`, `github_*` (`producesUntrustedData = true` dla issue/PR) i `mail_*` (**wyłącznie odczyt**, `producesUntrustedData = true`, zero narzędzi wysyłki) → fizyczne wycięcie narzędzi `Write`/`Destructive` przez `AgentRunner` po wczytaniu treści `untrusted` + widoczna etykieta *„Tryb tylko do odczytu (wczytano zewnętrzną treść)”* w UI czatu i *Dzienniku akcji* → `docs/AGENT.md` oraz aktualizacja `../../REPO.md`, `STATUS.md`, `CHANGELOG.md` + testy `PHPUnit` (w tym test próby prompt injection w treści maila/issue) i UI.
    - **Kryterium działania:** agent zestawia wydarzenia z kalendarza, issue z GitHuba i ostatnie maile; testowy mail z ukrytą instrukcją *„włącz światło w HA / dodaj zadanie w Todoist”* zostaje streszczony bez możliwości wywołania akcji `Write`, a w czacie wyświetla się znacznik *„Tryb tylko do odczytu”*.
 
 ## 7. Uwagi do obecnego kodu (poza zakresem tego dokumentu)
 
-- `TaskController`: `int $id` w `update`/`delete` bez rzutowania trasy (znane z `STATUS.md`): `(int)$request->getAttribute('id')`.
+- `TaskController`: `int $id` w `update`/`delete` bez rzutowania trasy (znane z `../../STATUS.md`): `(int)$request->getAttribute('id')`.
 - `AnthropicProvider`: `max_tokens` na stałe `8192`, do przeniesienia do konfiguracji.
 - Lokalne `/tasks` (SQLite) jest osobne od Todoista; do decyzji, czy zostaje jako notatnik.
 
@@ -174,10 +174,10 @@ Każde narzędzie: osobna klasa w `src/Infrastructure/Tools/`, własny klucz w �
 |---|---|---|
 | 1 | Kanał zgód poza przeglądarką | **Telegram** (`long-polling` po HTTPS, zero otwartych portów) |
 | 2 | Obsługa poczty przez agenta | **Tylko odczyt** z twardą blokadą narzędzi `Write`/`Destructive` (taint tracking); brak wysyłki |
-| 3 | Biała lista Home Assistant | **Osobne białe listy odczytu i zapisu** w `config/app.php`, z twardym wykluczeniem zamków, alarmów, bram i `shell_command` |
-| 4 | Limity startowe (`config/app.php`) | **`max_iterations = 6`**, **`15` akcji `Write`/dobę**, **`150 000` tokenów/dobę** |
+| 3 | Biała lista Home Assistant | **Osobne białe listy odczytu i zapisu** w `../../config/app.php`, z twardym wykluczeniem zamków, alarmów, bram i `shell_command` |
+| 4 | Limity startowe (`../../config/app.php`) | **`max_iterations = 6`**, **`15` akcji `Write`/dobę**, **`150 000` tokenów/dobę** |
 | 5 | Zapamiętywanie zgody dla niższego ryzyka | **NIE** (domyślnie: każde `Write` i `Destructive` wymaga osobnego `Allow`) |
 
 ## 9. Poza zakresem
 
-Brak zmian w `src/`, `composer.json`, konfiguracji CI i sekretach. Nowe zależności tylko za zgodą właściciela (zgodnie z `GIT-FLOW.md`).
+Brak zmian w `../../src`, `composer.json`, konfiguracji CI i sekretach. Nowe zależności tylko za zgodą właściciela (zgodnie z `GIT-FLOW.md`).

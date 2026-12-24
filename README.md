@@ -31,13 +31,13 @@ rozmowie kończy się czytelnym błędem braku konfiguracji.
 | Wyszukiwarka MCP (SearXNG) | `MCP_SEARCH_URL` (np. `https://szukaj.dom/mcp`, domyślnie `http://mcp-search:8000/mcp`), `MCP_AUTH_TOKEN` (Bearer, gdy serwer go wymaga; zdalne endpointy z tokenem wymagają TLS) | wyszukiwanie WWW i badanie źródeł | `docs/MCP-USAGE.md`, `docs/instrukcja-integracji-mcp-search.md` |
 | Poczta SMTP | `MAIL_DSN` | potwierdzenie rejestracji | `docs/KONFIGURACJA.md` |
 | Langfuse (obserwowalność) | **`LANGFUSE_ENABLED=true`** (wymagane), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (domyślnie EU cloud) | ślad każdej tury czatu: tokeny, model, czas, błędy — bez treści rozmów | [niżej](#podłączenie-langfuse), `REPO.md` |
-| Todoist (narzędzia agenta) | `TODOIST_API_KEY` | odczyt (`Read`) i dodawanie zadań (`Write`, ASK) w `/agents` i CLI | `docs/AGENT-PLAN.md` |
-| Telegram (zgody CLI/cron) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | zgody `Allow`/`Deny` dla `bin/agent-run.php` przez wychodzący HTTPS `long-polling` | `docs/AGENT-PLAN.md` |
-| Home Assistant (agent) | `HA_URL`, `HA_TOKEN`, `HA_READ_ENTITIES`, `HA_WRITE_SERVICES`, `HA_WRITE_ENTITIES` | odczyt stanu (`Read`) i sterowanie w białej liście (`Write`, ASK) z twardą blokadą zamków/alarmów/bram | `config/app.php`, `docs/AGENT-PLAN.md` |
-| Kalendarz iCal (agent) | `CALENDAR_ICS_URLS` | odczyt wydarzeń (`Read`) z rozwijaniem `RRULE` | `docs/AGENT-PLAN.md` |
-| Gmail IMAP (agent) | `GMAIL_IMAP_HOST`, `GMAIL_IMAP_PORT`, `GMAIL_IMAP_USER`, `GMAIL_IMAP_PASSWORD` | wyłącznie odczyt (`Read`) + klasyfikacja P1–P4 i tarcza `taint tracking` (wysyłka wyłączona) | `config/app.php`, `docs/AGENT-PLAN.md` |
+| Todoist (narzędzia agenta) | `TODOIST_API_KEY` | odczyt (`Read`) i dodawanie zadań (`Write`, ASK) w `/agents` i CLI | `docs/Rozwój/AGENT-PLAN.md` |
+| Telegram (zgody CLI/cron) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | zgody `Allow`/`Deny` dla `bin/agent-run.php` przez wychodzący HTTPS `long-polling` | `docs/Rozwój/AGENT-PLAN.md` |
+| Home Assistant (agent) | `HA_URL`, `HA_TOKEN`, `HA_READ_ENTITIES`, `HA_WRITE_SERVICES`, `HA_WRITE_ENTITIES` | odczyt stanu (`Read`) i sterowanie w białej liście (`Write`, ASK) z twardą blokadą zamków/alarmów/bram | `config/app.php`, `docs/Rozwój/AGENT-PLAN.md` |
+| Kalendarz iCal (agent) | `CALENDAR_ICS_URLS` | odczyt wydarzeń (`Read`) z rozwijaniem `RRULE` | `docs/Rozwój/AGENT-PLAN.md` |
+| Gmail IMAP (agent) | `GMAIL_IMAP_HOST`, `GMAIL_IMAP_PORT`, `GMAIL_IMAP_USER`, `GMAIL_IMAP_PASSWORD` | wyłącznie odczyt (`Read`) + klasyfikacja P1–P4 i tarcza `taint tracking` (wysyłka wyłączona) | `config/app.php`, `docs/Rozwój/AGENT-PLAN.md` |
 
-Klucze szyfrowania (`USER_DATA_KEY`, `DB_HASH`) są wymagane zawsze — `docs/OCHRONA_DANYCH.md`.
+Klucze szyfrowania (`USER_DATA_KEY`, `DB_HASH`) są wymagane zawsze — `docs/Rozwój/OCHRONA_DANYCH.md`.
 
 ### Podłączenie nowego dostawcy (ogólnie)
 
@@ -118,7 +118,7 @@ cp .env.example .env
 
 Zwykłe ustawienia są w `config/app.php`. Sekrety (klucze dostawców AI, `USER_DATA_KEY`, `DB_HASH`, `MAIL_DSN`)
 przekazuje się przez środowisko procesu — Compose → PHP-FPM (`docker/php-fpm-env.conf`).
-Pełna lista nazw i procedury: `docs/KONFIGURACJA.md`, `docs/AI_PROVIDERS.md`, `docs/OCHRONA_DANYCH.md`.
+Pełna lista nazw i procedury: `docs/KONFIGURACJA.md`, `docs/AI_PROVIDERS.md`, `docs/Rozwój/OCHRONA_DANYCH.md`.
 
 ## Uruchamianie
 

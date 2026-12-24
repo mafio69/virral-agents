@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-23 — Audyt niezawodności i optymalizacji AI (Etapy 1–5) oraz wylogowany Landing Page z dużym przyciskiem Zaloguj
+
+- **Audyt niezawodności i optymalizacji AI — Etapy 1–5 (`#591`–`#595`):**
+  - Odporność połączenia: `@ignore_user_abort`, wygaszanie blokad `running` po `420 s`, kolumna `started_at`, `SQLite WAL`, tuning `php-fpm-env.conf` oraz auto-polling w `chat-controller.js`.
+  - Protokoły dostawców: `MessageRoleNormalizer`, OpenAI `reasoning.encrypted_content` + `output_limit`/`content_blocked` oraz Gemini `thoughtSignature`.
+  - Walidacja i narzędzia: `ToolSchemaValidator` (opcjonalne `null` i koercja `int`) oraz pętla `Self-Correction` w `AgentRunner`.
+  - Transport i cache: `ProviderTransport` retry z backoff/jitter/`Retry-After` oraz dyskowy cache modeli z TTL 30 min.
+  - Równoległość i optymalizacje: równoległe paczki narzędzi `Read` z `taint tracking` i limitem `24 KB` oraz optymalizacja `ImapReadOnlyClient` i `CalendarListEventsTool`.
+- **Wylogowany `landing page` (`public/ui/landing.html`, `chat-app.js`, `agents.html`, `chat.html`):**
+  - Wyśrodkowany duży przycisk `Zaloguj` na środku, przezroczyste tło `.card`, górny pasek `nav` ciemniejszy o 15%, synchronizacja `virral_theme`, kafelek `Moi Agenci` na dashboardzie oraz przekierowanie z `/chat` i `/agents` na `/?next=...` przy braku sesji (`401`).
+- **Porządki dokumentacji i walidacja:** uporządkowano dokumenty w `docs/Rozwój/`; `composer lint` 0/257, `PHPUnit` 417/417 (1943 asercje), `composer validate --strict` OK.
+
 ## 2026-12-15 — Redesign UI w stylu Landing Page (Etapy 1–5) i brak przerywania odpowiedzi w połowie przez limit tokenów
 
 - **Redesign UI (`public/ui/virral-tokens.css`, `chat.html`, `agents.html`, `chat-research.css`, `chat-app.js`):**
@@ -65,9 +77,9 @@
 - **Skrypty dev (`bin/restoreDevPass.sh`, `bin/restore-dev-user.php`):** usunięto `sudo` i dodano wykrywanie rootless Docker (`0:0` vs `1000:1000` z `-u`), usunięto przypadkowe ` ./` przed `<?php` w linii 1 `restore-dev-user.php`.
 - **Testy:** `ToolSchemaValidatorTest`, `ToolRegistryTest`, `TodoistFindTasksToolTest`, `AgentRunnerTest`, `tests/ui/chat-tools.test.mjs`. Walidacja: `composer lint` 0/218, `PHPUnit` 351/351 (1582 asercje), `composer validate --strict` OK, testy UI 127/127.
 
-## 2026-12-05 — Zatwierdzenie i doprecyzowanie planu agenta z narzędziami (`docs/AGENT-PLAN.md`)
+## 2026-12-05 — Zatwierdzenie i doprecyzowanie planu agenta z narzędziami (`docs/Rozwój/AGENT-PLAN.md`)
 
-- **`docs/AGENT-PLAN.md` (i lista DevBrain-Todo `#69`, zadania `#69-547`–`#69-551`):** wpisano zatwierdzone decyzje właściciela (Telegram `long-polling` po HTTPS bez otwierania portów, poczta wyłącznie do odczytu z blokadą `Write`/`Destructive`, osobne białe listy odczytu/zapisu Home Assistant w `config/app.php` z twardym wykluczeniem zamków/alarmów/bram/`shell_command`, limity startowe `max_iterations = 6` / `15` `Write`/dobę / `150 000` tokenów/dobę, brak zapamiętywania zgody). Skorygowano diagnozę kodu (`WebToolClientInterface::generateWebReply()` implementuje już wszystkich 7 klientów), doprecyzowano architekturę (`ToolRisk::ExternalRead`, własny walidator podzbioru JSON Schema, neutralne DTO `ToolCall`/`ToolResult` z `usage`, wznawialna maszyna stanów `AgentRunner` w SQLite, techniczny `taint tracking`) oraz przebudowano sekcję 6 na **5 przekrojów pionowych (vertical slices)** z obowiązkowym kryterium działania każdego etapu. Bez zmian w `src/`, `composer.json` i konfiguracji CI. Walidacja: `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI 124/124.
+- **`docs/Rozwój/AGENT-PLAN.md` (i lista DevBrain-Todo `#69`, zadania `#69-547`–`#69-551`):** wpisano zatwierdzone decyzje właściciela (Telegram `long-polling` po HTTPS bez otwierania portów, poczta wyłącznie do odczytu z blokadą `Write`/`Destructive`, osobne białe listy odczytu/zapisu Home Assistant w `config/app.php` z twardym wykluczeniem zamków/alarmów/bram/`shell_command`, limity startowe `max_iterations = 6` / `15` `Write`/dobę / `150 000` tokenów/dobę, brak zapamiętywania zgody). Skorygowano diagnozę kodu (`WebToolClientInterface::generateWebReply()` implementuje już wszystkich 7 klientów), doprecyzowano architekturę (`ToolRisk::ExternalRead`, własny walidator podzbioru JSON Schema, neutralne DTO `ToolCall`/`ToolResult` z `usage`, wznawialna maszyna stanów `AgentRunner` w SQLite, techniczny `taint tracking`) oraz przebudowano sekcję 6 na **5 przekrojów pionowych (vertical slices)** z obowiązkowym kryterium działania każdego etapu. Bez zmian w `src/`, `composer.json` i konfiguracji CI. Walidacja: `composer lint` 0/200, `PHPUnit` 335/335 (1522 asercje), `composer validate --strict` OK, testy UI 124/124.
 
 ## 2026-11-26 — Deploy: wymuszona komenda klucza CI (wzór guardiana)
 

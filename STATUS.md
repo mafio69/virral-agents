@@ -9,9 +9,9 @@
 
 ---
 
-**Ostatnia aktualizacja:** 2026-12-15
-**Gałąź:** `develop` (scalone `feat/ui-landing-redesign` + poprawka budżetu tokenów `AgentRunner`; wypchnięte wyłącznie `origin/develop`).
-**Ostatnia walidacja (2026-12-15):** `composer lint` 0/251, `PHPUnit` 401/401 (1880 asercji), `composer validate --strict --no-check-publish` OK, testy UI (`node:24-alpine` + `bash`) 143/143.
+**Ostatnia aktualizacja:** 2026-12-23
+**Gałąź:** develop (scalone lokalnie fix/ai-reliability-and-optimizations; wypchnięte wyłącznie origin/develop).
+**Ostatnia walidacja (2026-12-23):** composer lint 0/257, PHPUnit 417/417 (1943 asercje), composer validate --strict --no-check-publish OK.
 
 ## Gotowe (w develop)
 
@@ -30,6 +30,7 @@
   - **Pamięć długoterminowa agenta:** szyfrowana pamięć (`/api/agent/memory`) z narzędziem `Allow/Deny` i panelem w `/agents`.
 - **Autodeploy (prod):** `.github/workflows/deploy.yml` + `ops/deploy-virral-agents` + `bin/deploy-prod.sh` (forced-command CI key po Tailscale + SSH).
 - **Środowisko dev:** `./dev-start.sh` z obsługą `SEARCH_COMPOSE_FILE_DEV` / `COMPOSE_FILE_PATH`, `display_errors=off` w `docker/php-fpm-env.conf`, bindowanie Nginxa na `127.0.0.1` domyślnie.
+- **Audyt niezawodności AI (Etapy 1–5) i wylogowany Landing Page:** wdrożono odporność połączeń (`@ignore_user_abort`, wygaszanie blokad `420 s`, `SQLite WAL`, auto-polling), normalizację ról i zachowanie `reasoning`/`thoughtSignature`, koercję schematów + `Self-Correction`, retry z cache modeli TTL 30 min, równoległe narzędzia `Read` z limitem `24 KB` oraz wylogowany `landing page` z dużym przyciskiem `Zaloguj` na środku i przekierowaniem `401` (`/?next=...`).
 
 ## Otwarte / do dokończenia
 

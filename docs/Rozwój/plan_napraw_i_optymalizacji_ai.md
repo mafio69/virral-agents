@@ -89,7 +89,7 @@ Plan został podzielony na bezpieczne, niezależnie testowalne etapy zgodne z ar
    - Migracja SQLite dodająca `started_at INTEGER` do `chat_reply_attempts` + `register_shutdown_function` oznaczający próbę jako `failed` przy błędzie krytycznym workera + automatyczne oznaczanie rekordów `running` starszych niż `420 s` jako `failed` podczas odczytu/ponowienia.
 3. **Wzmocnienie SQLite i PHP-FPM:**
    - Dodanie `PRAGMA journal_mode = WAL;` oraz `PRAGMA synchronous = NORMAL;` w [`ConnectionFactory.php`](file:///home/antigravity/virral-agents/src/Infrastructure/Database/ConnectionFactory.php).
-   - Jawne ustawienie w konfiguracji PHP-FPM (`docker/php-fpm-env.conf` / `php.ini`): `memory_limit = 256M`, `max_execution_time = 360`, `pm = dynamic`, `pm.max_children = 15`.
+   - Jawne ustawienie w konfiguracji PHP-FPM (`../../docker/php-fpm-env.conf` / `php.ini`): `memory_limit = 256M`, `max_execution_time = 360`, `pm = dynamic`, `pm.max_children = 15`.
 
 ### Etap 2 (P0): Naprawa protokołów dostawców AI (Gemini, OpenAI Responses, Anthropic, DeepSeek)
 1. **Wspólny normalizator historii ról (`MessageRoleNormalizer`):**

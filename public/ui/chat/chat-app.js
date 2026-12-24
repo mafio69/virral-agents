@@ -198,7 +198,17 @@ function messageNode(message) {
 
 let renderedMessages, renderedPending, renderedBusy, renderedChats, renderedChatId;
 let renderedModels, renderedModel, renderedImages, renderedTextAttachment, renderedConnections, renderedConnection, renderedModelsLoading;
+let redirectingToLanding = false;
 function render(state) {
+    if (state.authenticated === false) {
+        app.dataset.state = 'loggedout';
+        if (!redirectingToLanding) {
+            redirectingToLanding = true;
+            const nextPath = pageMode === 'agent' ? '/agents' : '/chat';
+            window.location.replace('/?next=' + encodeURIComponent(nextPath));
+        }
+        return;
+    }
     const blocked = preparingImage || researchBusy || researchContinuation || state.busy || state.loading || state.authenticated !== true;
     const currentId = state.activeChat?.id;
     app.dataset.state = state.authenticated === false ? 'loggedout' : state.busy ? 'pending'

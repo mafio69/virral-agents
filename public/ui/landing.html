@@ -6,18 +6,24 @@
 <title>Virral Agents</title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: #fff; }
+html:has(body[data-theme="dark"]) { background: #1b1d20; color-scheme: dark; }
 body { --bg:#fff; --text:#202124; --muted:#62666d; --field:#fff; --line:#c7cbd0; --accent:#202124; --danger:#a4262c; --danger-soft:#fff; --danger-line:#e3b9bc; --warning:#62666d; --warning-soft:transparent; --accent-soft:transparent; color-scheme:light; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
 body[data-theme="dark"] { --bg:#1b1d20; --text:#ece8e1; --muted:#b0ada6; --field:#1b1d20; --line:#55595e; --accent:#ece8e1; --danger:#f1aaa1; --danger-soft:#1b1d20; --danger-line:#955c55; --warning:#b0ada6; color-scheme:dark; }
-nav { background: var(--bg); color: var(--text); padding: 0 32px; display: flex; align-items: center; gap: 32px; height: 72px; }
+nav { background: #d9d9d9; background: color-mix(in srgb, var(--bg) 85%, #000000 15%); color: var(--text); padding: 0 32px; display: flex; align-items: center; gap: 32px; height: 72px; }
+body[data-theme="dark"] nav { background: #17191b; background: color-mix(in srgb, var(--bg) 85%, #000000 15%); }
 nav h1 { font-size: 18px; font-weight: 600; }
 nav a { color: var(--muted); text-decoration: none; font-size: 14px; cursor: pointer; padding: 4px 0; border-bottom: 2px solid transparent; transition: .15s; }
 nav a:hover, nav a.active { color: var(--text); border-bottom-color: var(--accent); }
 .container { max-width: 900px; margin: 0 auto; padding: 40px 24px; text-align: center; }
-.card { background: var(--bg); padding: 24px 0; margin-bottom: 20px; max-width: 360px; margin-left: auto; margin-right: auto; text-align: left; }
-.hero { padding: 100px 0 40px; }
+.card { background: transparent; padding: 24px 0; margin-bottom: 20px; max-width: 360px; margin-left: auto; margin-right: auto; text-align: left; }
+.hero { padding: 24px 0; }
 .hero h2 { font-size: clamp(32px,6vw,48px); font-weight: 500; letter-spacing:-.04em; color: var(--text); }
 .hero p { color: var(--muted); font-size: 16px; margin-top: 8px; }
-.hero-buttons { margin-top: 24px; display: flex; gap: 12px; justify-content: center; }
+.btn-login-hero { display: inline-flex; align-items: center; justify-content: center; min-width: 240px; padding: 18px 48px; margin-top: 28px; background: var(--text); color: var(--bg); border: 2px solid var(--text); font-size: clamp(18px, 2.2vw, 22px); font-weight: 600; letter-spacing: -0.01em; text-decoration: none; cursor: pointer; transition: opacity .15s; }
+.btn-login-hero:hover { opacity: .86; color: var(--bg); }
+.hero .hero-sub { margin-top: 20px; font-size: 13px; color: var(--muted); }
+#landing-view { min-height: calc(100dvh - 72px); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
 .field { margin-bottom: 28px; }
 .field label { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-bottom: 4px; }
 .field input, .field select { width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 16px; outline: none; transition: border-color .15s; background: transparent; box-shadow:none; }
@@ -41,7 +47,7 @@ pre.success { color: var(--accent); background: var(--accent-soft); border-color
 .dashboard-card:hover h3 { text-decoration:underline; text-underline-offset:5px; }
 .dashboard-card h3 { font-size: 16px; font-weight: 600; color: var(--text); }
 .dashboard-card p { font-size: 13px; color: var(--muted); margin-top: 4px; }
-.hidden { display: none; }
+.hidden { display: none !important; }
 .text-center { text-align: center; }
 .mt-2 { margin-top: 12px; }
 .mb-2 { margin-bottom: 12px; }
@@ -50,9 +56,8 @@ pre.success { color: var(--accent); background: var(--accent-soft); border-color
 .auth-status.logged-out { background: var(--warning-soft); color: var(--warning); }
 .link { color: var(--accent); cursor: pointer; text-decoration: underline; font-size: 13px; }
 .link:hover { color: var(--accent); }
-@media(max-width:480px) { nav { padding:0 20px; gap:12px; } .container { padding:28px 24px; } .hero { padding-top:60px; } }
+@media(max-width:480px) { nav { padding:0 20px; gap:12px; } .container { padding:28px 24px; } }
 </style>
-<link rel="stylesheet" href="/ui/theme.css">
 </head>
 <body class="minimal-ui">
 
@@ -67,10 +72,8 @@ pre.success { color: var(--accent); background: var(--accent-soft); border-color
   <div class="hero">
     <h2>Virral Agents</h2>
     <p>Platforma z AI — zadania, czaty, integracje</p>
-    <div class="hero-buttons" id="hero-buttons">
-      <button class="btn-primary btn-lg" onclick="showForm('register')">Rejestracja</button>
-      <button class="btn-outline btn-lg" onclick="showForm('login')">Zaloguj się</button>
-    </div>
+    <button id="hero-login-btn" type="button" class="btn-login-hero" onclick="showForm('login')">Zaloguj</button>
+    <p class="hero-sub">Nie masz konta? <button type="button" class="link" onclick="showForm('register')">Zarejestruj się</button></p>
   </div>
 </div>
 
@@ -81,6 +84,10 @@ pre.success { color: var(--accent); background: var(--accent-soft); border-color
     <a class="dashboard-card" href="/chat">
       <h3>Czat AI</h3>
       <p>Rozmowa z modelem AI, wybór dostawcy i wyszukiwarka WWW</p>
+    </a>
+    <a class="dashboard-card" href="/agents">
+      <h3>Moi Agenci</h3>
+      <p>Sesje agenta z uprawnieniami do Twoich aplikacji i zgodami Allow / Deny</p>
     </a>
     <!-- dev-only -->
     <a class="dashboard-card" href="/test-api#auth">
@@ -198,12 +205,51 @@ pre.success { color: var(--accent); background: var(--accent-soft); border-color
 <script>
 let token = '';
 
+function applyThemeState(dark) {
+  if (dark) {
+    document.body.dataset.theme = 'dark';
+  } else {
+    delete document.body.dataset.theme;
+  }
+  const button = document.getElementById('theme-toggle');
+  if (button) {
+    button.textContent = dark ? 'Jasne tło' : 'Ciemne tło';
+    button.setAttribute('aria-pressed', String(dark));
+  }
+}
+
+function applySavedTheme() {
+  let dark = false;
+  try {
+    dark = localStorage.getItem('virral_theme') === 'dark';
+  } catch {
+    dark = false;
+  }
+  applyThemeState(dark);
+}
+applySavedTheme();
+
 function toggleTheme() {
   const dark = document.body.dataset.theme !== 'dark';
-  document.body.dataset.theme = dark ? 'dark' : 'light';
-  const button = document.getElementById('theme-toggle');
-  button.textContent = dark ? 'Jasne tło' : 'Ciemne tło';
-  button.setAttribute('aria-pressed', String(dark));
+  try {
+    if (dark) {
+      localStorage.setItem('virral_theme', 'dark');
+    } else {
+      localStorage.removeItem('virral_theme');
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+  applyThemeState(dark);
+}
+
+function getSafeNextPath() {
+  const params = new URLSearchParams(window.location.search);
+  const next = params.get('next');
+  if (next === '/chat' || next === '/agents') {
+    return next;
+  }
+  return '';
 }
 
 function getToken() {
@@ -286,6 +332,9 @@ function showForm(name) {
   if (resultId) {
     document.getElementById(resultId).classList.add('hidden');
   }
+  if (name === 'login') {
+    document.getElementById('login-email').focus();
+  }
 }
 
 function switchSection(name) {
@@ -343,6 +392,11 @@ async function login() {
       token = r.data.token;
       try { localStorage.setItem('token', token); } catch { /* Sesja pozostaje w pamięci i cookie. */ }
       document.getElementById('login-password').value = '';
+      const nextPath = getSafeNextPath();
+      if (nextPath) {
+        window.location.replace(nextPath);
+        return;
+      }
       await loadDashboard();
     } else {
       show(el, r.status === 401 ? 'Nieprawidłowy email lub hasło.'
@@ -451,7 +505,10 @@ async function logout() {
   try { localStorage.removeItem('token'); } catch {}
   document.getElementById('dashboard-view').classList.add('hidden');
   document.getElementById('landing-view').classList.remove('hidden');
-  document.getElementById('hero-buttons').classList.remove('hidden');
+  const heroButtons = document.getElementById('hero-buttons');
+  if (heroButtons) {
+    heroButtons.classList.remove('hidden');
+  }
   const indicator = document.getElementById('auth-indicator');
   indicator.className = 'auth-status logged-out';
   indicator.textContent = 'Niezalogowany';
@@ -460,7 +517,11 @@ async function logout() {
 if (location.hash === '#login') {
     showForm('login');
 }
-window.addEventListener('hashchange', () => { if (location.hash === '#login') showForm('login'); });
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#login') {
+    showForm('login');
+  }
+});
 
 (async function init() {
   const params = new URLSearchParams(window.location.search);
@@ -478,7 +539,12 @@ window.addEventListener('hashchange', () => { if (location.hash === '#login') sh
   try {
     const r = await api('GET', '/auth/me');
     if (r.ok) {
-        await loadDashboard(r.data);
+      const nextPath = getSafeNextPath();
+      if (nextPath) {
+        window.location.replace(nextPath);
+        return;
+      }
+      await loadDashboard(r.data);
     }
   } catch {}
 })();

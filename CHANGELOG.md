@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-29 — Bezpieczeństwo: egulias/email-validator 4.0.7
+
+- **`composer.lock`:** `egulias/email-validator` `4.0.4` → `4.0.7` (3 wysokie podatności, w tym wstrzyknięcie poleceń SMTP). Pakiet sprawdza adresy e-mail dla `symfony/mailer`.
+- **Walidacja (PHP 8.4.29):** `composer lint` 0/251, `PHPUnit` 401/401 (1880 asercji), `composer validate --strict` OK, testy UI 143/143.
+
 ## 2026-12-23 — Bezpieczeństwo: Symfony 8.1.15
 
 - **`composer.lock`:** `symfony/mailer` i `symfony/mime` `8.1.10` → `8.1.15` (9 znanych podatności, w tym 3 wysokie w `mime`) oraz pozostałe pakiety `symfony/*` do najnowszych wersji z linii `8.1`. `composer.json` i kod aplikacji bez zmian.

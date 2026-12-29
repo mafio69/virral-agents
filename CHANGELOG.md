@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-23 — Bezpieczeństwo: Symfony 8.1.15
+
+- **`composer.lock`:** `symfony/mailer` i `symfony/mime` `8.1.10` → `8.1.15` (9 znanych podatności, w tym 3 wysokie w `mime`) oraz pozostałe pakiety `symfony/*` do najnowszych wersji z linii `8.1`. `composer.json` i kod aplikacji bez zmian.
+- **`docker/Dockerfile`:** `php:8.4-fpm` → `php:8.4.29-fpm`; `bin/deploy-prod.sh` buduje bez `--pull`, więc ruchomy tag mógł zostać na serwerze w starej wersji.
+- **Walidacja (PHP 8.4.29):** `composer lint` 0/251, `PHPUnit` 401/401 (1880 asercji), `composer validate --strict` OK, testy UI 143/143.
+
 ## 2026-12-15 — Redesign UI w stylu Landing Page (Etapy 1–5) i brak przerywania odpowiedzi w połowie przez limit tokenów
 
 - **Redesign UI (`public/ui/virral-tokens.css`, `chat.html`, `agents.html`, `chat-research.css`, `chat-app.js`):**
